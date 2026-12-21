@@ -1,0 +1,157 @@
+/**
+ * Embeddable booking-agent widget (vanilla JS, no dependencies).
+ *
+ * Usage on any website:
+ *   <script src="https://your-server/widget.js"
+ *           data-endpoint="https://your-server/api/chat"></script>
+ *
+ * Features: AI-disclosed greeting, clickable slot buttons, quick replies,
+ * typing indicator, page-context awareness (sends the current path so the
+ * agent knows which service page the visitor is on), WhatsApp fallback.
+ */
+(function () {
+  var script = document.currentScript;
+  var endpoint = (script && script.dataset.endpoint) || '/api/chat';
+  var sessionId = null;
+  var businessName = 'Booking assistant';
+
+  var style = document.createElement('style');
+  style.textContent = [
+    '.fba-fab{position:fixed;right:18px;bottom:18px;z-index:9999;border:0;border-radius:999px;',
+    'padding:12px 18px;background:#0e6b5e;color:#fff;font:600 15px system-ui;cursor:pointer;',
+    'box-shadow:0 8px 24px rgba(0,0,0,.25)}',
+    '.fba-panel{position:fixed;right:18px;bottom:76px;z-index:9999;width:min(370px,92vw);',
+    'height:min(540px,80vh);display:flex;flex-direction:column;background:#fff;color:#14201d;',
+    'border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.3);overflow:hidden;font:15px system-ui}',
+    '.fba-head{background:#0e6b5e;color:#fff;padding:14px 16px;font-weight:700}',
+    '.fba-head small{display:block;font-weight:400;opacity:.85}',
+    '.fba-list{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px}',
+    '.fba-msg{max-width:88%;padding:9px 12px;border-radius:14px;white-space:pre-line;line-height:1.45;margin:0}',
+    '.fba-msg.assistant{background:#eef4f2;align-self:flex-start}',
+    '.fba-msg.user{background:#0e6b5e;color:#fff;align-self:flex-end}',
+    '.fba-typing span{display:inline-block;width:7px;height:7px;margin-right:3px;border-radius:50%;',
+    'background:#0e6b5e;opacity:.35;animation:fba-blink 1s infinite}',
+    '.fba-typing span:nth-child(2){animation-delay:.2s}.fba-typing span:nth-child(3){animation-delay:.4s}',
+    '@keyframes fba-blink{0%,100%{opacity:.25}50%{opacity:1}}',
+    '.fba-quick{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 8px}',
+    '.fba-quick button{border:1px solid #0e6b5e;color:#0e6b5e;background:#fff;border-radius:999px;',
+    'padding:6px 12px;cursor:pointer;font:13px system-ui;text-align:left}',
+    '.fba-quick button.fba-slot{background:#0e6b5e;color:#fff;font-weight:600}',
+    '.fba-form{display:flex;gap:8px;padding:12px;border-top:1px solid #e3eae7}',
+    '.fba-form input{flex:1;border:1px solid #cfdad6;border-radius:999px;padding:10px 14px;font:15px system-ui}',
+    '.fba-form button{border:0;border-radius:999px;background:#0e6b5e;color:#fff;padding:0 18px;cursor:pointer}',
+    '.fba-wa{display:block;text-align:center;padding:0 14px 12px;color:#0e6b5e;font-size:13px}',
+  ].join('');
+  document.head.appendChild(style);
+
+  var fab = document.createElement('button');
+  fab.className = 'fba-fab';
+  fab.textContent = '💬 Book / Ask';
+  document.body.appendChild(fab);
+
+  var panel = null;
+
+  function openPanel() {
+    if (panel) { panel.remove(); panel = null; return; }
+    panel = document.createElement('section');
+    panel.className = 'fba-panel';
+    panel.innerHTML =
+      '<div class="fba-head"><span class="fba-title">Booking assistant</span>' +
+      '<small>AI assistant · team follows up</small></div>' +
+      '<div class="fba-list"></div><div class="fba-quick"></div>' +
+      '<form class="fba-form"><input placeholder="Ask anything…" maxlength="1000">' +
+      '<button type="submit">Send</button></form>' +
+      '<a class="fba-wa" target="_blank" rel="noreferrer">Prefer a person? WhatsApp us</a>';
+    document.body.appendChild(panel);
+
+    var list = panel.querySelector('.fba-list');
+    var quick = panel.querySelector('.fba-quick');
+    var form = panel.querySelector('.form') || panel.querySelector('.fba-form');
+    var input = form.querySelector('input');
+    var wa = panel.querySelector('.fba-wa');
+
+    function addMsg(role, text) {
+      var p = document.createElement('p');
+      p.className = 'fba-msg ' + role;
+      p.textContent = text;
+      list.appendChild(p);
+      list.scrollTop = list.scrollHeight;
+      return p;
+    }
+
+    function renderActions(data) {
+      quick.innerHTML = '';
+      // Clickable slot buttons first (the 2–3 real open times).
+      (data.slots || []).forEach(function (slot) {
+        var b = document.createElement('button');
+        b.className = 'fba-slot';
+        b.textContent = '🗓 ' + slot.label + (slot.staffName ? ' · ' + slot.staffName : '');
+        b.onclick = function () { send(slot.label); };
+        quick.appendChild(b);
+      });
+      (data.quickReplies || []).forEach(function (q) {
+        if ((data.slots || []).some(function (s) { return s.label === q; })) return;
+        var b = document.createElement('button');
+        b.textContent = q;
+        b.onclick = function () { send(q); };
+        quick.appendChild(b);
+      });
+    }
+
+    function applyData(data, typing) {
+      sessionId = data.sessionId || sessionId;
+      businessName = data.businessName || businessName;
+      panel.querySelector('.fba-title').textContent = businessName;
+      if (typing) typing.textContent = data.reply || 'Sorry, please try WhatsApp.';
+      if (data.whatsapp) wa.href = data.whatsapp;
+      renderActions(data);
+      list.scrollTop = list.scrollHeight;
+    }
+
+    function post(message) {
+      return fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: sessionId,
+          message: message,
+          currentPageUrl: window.location.pathname,
+        }),
+      }).then(function (r) { return r.json(); });
+    }
+
+    function send(text) {
+      var message = (text || input.value).trim();
+      if (!message) return;
+      input.value = '';
+      quick.innerHTML = '';
+      addMsg('user', message);
+      var typing = addMsg('assistant', '');
+      typing.classList.add('fba-typing');
+      typing.innerHTML = '<span></span><span></span><span></span>';
+      post(message)
+        .then(function (data) { typing.classList.remove('fba-typing'); applyData(data, typing); })
+        .catch(function () {
+          typing.classList.remove('fba-typing');
+          typing.textContent = 'Connection hiccup — please use WhatsApp below.';
+        });
+    }
+
+    // First call fetches the AI-disclosed greeting + quick replies.
+    post('hello')
+      .then(function (data) {
+        sessionId = data.sessionId || sessionId;
+        businessName = data.businessName || businessName;
+        panel.querySelector('.fba-title').textContent = businessName;
+        addMsg('assistant', data.greeting || data.reply);
+        if (data.whatsapp) wa.href = data.whatsapp;
+        renderActions(data);
+      })
+      .catch(function () { addMsg('assistant', 'Hi! Ask me anything, or use WhatsApp below.'); });
+
+    form.onsubmit = function (e) { e.preventDefault(); send(); };
+    input.focus();
+  }
+
+  fab.onclick = openPanel;
+})();
