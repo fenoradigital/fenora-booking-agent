@@ -23,7 +23,7 @@ const GREETINGS = [
   ['Hello', 'en', /Hi!.*AI assistant/],
   ['Hola', 'es', /¡Hola!.*asistente de IA/],
   ['Здравствуйте', 'ru', /Здравствуйте!.*ИИ-ассистент/],
-  ['مرحباً', 'ar', /مرحباً!.*مساعد الذكاء الاصطناعي/],
+  ['مرحباً', 'ar', /مرحباً!.*مساعد ذكاء اصطناعي/],
 ];
 
 for (const [hello, lang, pattern] of GREETINGS) {
@@ -78,6 +78,8 @@ test('full booking in Spanish confirms with sí', async () => {
   r = await a.handle(s, '1');
   assert.match(r.reply, /nombre completo|email/);
   r = await a.handle(s, 'Maria Garcia, maria@example.com, +34 600 123 456');
+  assert.match(r.reply, /WhatsApp/);
+  r = await a.handle(s, 'Sí');
   assert.match(r.reply, /Revise esto antes de reservar/);
   r = await a.handle(s, 'Sí, reservar');
   assert.match(r.reply, /Reserva confirmada/);
@@ -101,4 +103,15 @@ test('defaultLanguage config is honoured', async () => {
   const r = await a.handle(a.newSession(), '¿Precios?');
   assert.equal(r.language, 'es');
   assert.equal(a.greeting(), a.greeting('es'));
+});
+
+test('white-label: agent introduces with customer agentName + businessName', async () => {
+  const a = createAgent(
+    { agentName: 'Sara', businessName: 'Glow Salon', greeting: undefined },
+    { now },
+  );
+  const r = await a.handle(a.newSession(), 'Hello');
+  assert.match(r.reply, /I'm Sara, your Glow Salon helping agent/);
+  const r2 = await a.handle(a.newSession(), 'Hola');
+  assert.match(r2.reply, /Soy Sara, su agente de ayuda de Glow Salon/);
 });

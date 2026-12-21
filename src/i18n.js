@@ -12,13 +12,13 @@
  * conversation strings are localized here.
  */
 
-export const SUPPORTED_LANGUAGES = ['en', 'ur', 'es', 'ru', 'ar'];
+export const SUPPORTED_LANGUAGES = ['en', 'ur', 'hi', 'es', 'ru', 'ar'];
 
 export const LANGUAGE_NAMES = {
-  en: 'English', ur: 'Roman Urdu', es: 'Español', ru: 'Русский', ar: 'العربية',
+  en: 'English', ur: 'Roman Urdu', hi: 'Hindi / Hinglish', es: 'Español', ru: 'Русский', ar: 'العربية',
 };
 
-const LOCALES = { en: 'en-US', ur: 'en-GB', es: 'es-ES', ru: 'ru-RU', ar: 'ar-EG' };
+const LOCALES = { en: 'en-US', ur: 'en-GB', hi: 'hi-IN', es: 'es-ES', ru: 'ru-RU', ar: 'ar-EG' };
 
 /** Localized slot label, e.g. "martes, 22 dic, 9:00" for Spanish. */
 export function formatSlotLabel(lang, isoStart, timeZone, tzLabel) {
@@ -47,6 +47,7 @@ export function detectLanguage(text = '') {
   const lower = raw.toLowerCase();
 
   // Script first — unambiguous.
+  if (/[\u0900-\u097F]/.test(raw)) return 'hi'; // Devanagari Hindi
   if (/[\u0400-\u04FF]/.test(raw)) return 'ru'; // Cyrillic
   if (/[\u0600-\u06FF]/.test(raw)) {
     // Urdu-specific letters (ٹ ڈ ڑ ے ھ ہ ی) → Urdu, otherwise Arabic.
@@ -57,6 +58,8 @@ export function detectLanguage(text = '') {
 
   const has = (re) => re.test(lower);
 
+  // Hindi / Hinglish.
+  if (has(/\b(namaste|namaskar|dhanyavaad|dhanyawad|kripya|kitne paise|samay kya)\b/)) return 'hi';
   // Roman Urdu / Pakistan greetings.
   if (has(/\b(assalam|salam|salaam|walaikum|mujhe|chahiye|karni hai|karna hai|kitne|kitna|shukriya|meherbani|subah|shaam|appointment chahiye|booking kar|waqt|bata dein|batao|theek hai|acha|ji haan|nahi chahiye)\b/)) return 'ur';
   if (has(/\bkal (subah|shaam|dopahar)\b/)) return 'ur';
@@ -82,7 +85,7 @@ export function detectLanguage(text = '') {
  */
 export const STRINGS = {
   en: {
-    greeting: "Hi! I'm {business}'s AI assistant. Looking to book an appointment, or have a quick question about our services?",
+    greeting: "Hi! I'm {agent}, your {business} helping agent (AI assistant). Looking to book an appointment, or have a quick question about our services?",
     quick: ['Book an appointment', 'Prices?', 'Opening hours', 'Reschedule or cancel'],
     bookAnother: 'Book another', rescheduleOrCancel: 'Reschedule or cancel',
     talkToPerson: 'Talk to a person', anotherDay: 'Another day',
@@ -145,7 +148,7 @@ export const STRINGS = {
     pageNote: " I see you're looking at {service} — happy to check open times for it.",
   },
   ur: {
-    greeting: 'Assalam-o-Alaikum! Main {business} ka AI assistant hoon. Appointment book karni hai, ya services ke baare mein koi sawal hai?',
+    greeting: 'Assalam-o-Alaikum! Main {agent} hoon, {business} ki helping agent (AI assistant). Appointment book karni hai, ya services ke baare mein koi sawal hai?',
     quick: ['Appointment book karein', 'Prices?', 'Opening hours', 'Reschedule ya cancel'],
     bookAnother: 'Ek aur booking', rescheduleOrCancel: 'Reschedule ya cancel',
     talkToPerson: 'Insaan se baat karein', anotherDay: 'Koi aur din',
@@ -208,7 +211,7 @@ export const STRINGS = {
     pageNote: ' Lagta hai aap {service} dekh rahe hain — us ke khaali waqt check kar dun?',
   },
   es: {
-    greeting: '¡Hola! Soy el asistente de IA de {business}. ¿Quiere reservar una cita o tiene alguna pregunta sobre nuestros servicios?',
+    greeting: '¡Hola! Soy {agent}, su agente de ayuda de {business} (asistente de IA). ¿Quiere reservar una cita o tiene alguna pregunta sobre nuestros servicios?',
     quick: ['Reservar una cita', '¿Precios?', 'Horario', 'Cambiar o cancelar'],
     bookAnother: 'Reservar otra', rescheduleOrCancel: 'Cambiar o cancelar',
     talkToPerson: 'Hablar con una persona', anotherDay: 'Otro día',
@@ -271,7 +274,7 @@ export const STRINGS = {
     pageNote: ' Veo que está mirando {service} — ¿reviso los horarios disponibles?',
   },
   ru: {
-    greeting: 'Здравствуйте! Я ИИ-ассистент {business}. Хотите записаться на приём или задать вопрос о наших услугах?',
+    greeting: 'Здравствуйте! Я {agent}, ваш помощник {business} (ИИ-ассистент). Хотите записаться на приём или задать вопрос о наших услугах?',
     quick: ['Записаться', 'Цены?', 'Часы работы', 'Перенести или отменить'],
     bookAnother: 'Записаться ещё', rescheduleOrCancel: 'Перенести или отменить',
     talkToPerson: 'Поговорить с человеком', anotherDay: 'Другой день',
@@ -334,7 +337,7 @@ export const STRINGS = {
     pageNote: ' Вижу, вы смотрите {service} — проверить свободное время?',
   },
   ar: {
-    greeting: 'مرحباً! أنا مساعد الذكاء الاصطناعي لدى {business}. هل تريد حجز موعد، أم لديك سؤال عن خدماتنا؟',
+    greeting: 'مرحباً! أنا {agent}، وكيل المساعدة لدى {business} (مساعد ذكاء اصطناعي). هل تريد حجز موعد، أم لديك سؤال عن خدماتنا؟',
     quick: ['حجز موعد', 'الأسعار؟', 'ساعات العمل', 'تغيير أو إلغاء'],
     bookAnother: 'حجز آخر', rescheduleOrCancel: 'تغيير أو إلغاء',
     talkToPerson: 'التحدث مع شخص', anotherDay: 'يوم آخر',
@@ -397,6 +400,21 @@ export const STRINGS = {
     pageNote: ' أرى أنك تنظر إلى {service} — هل أتحقق من الأوقات المتاحة؟',
   },
 };
+
+// Hindi/Hinglish mirrors Roman Urdu flow with its own greeting.
+STRINGS.hi = { ...STRINGS.ur,
+  greeting: 'Namaste! Main {agent} hoon, {business} ki helping agent (AI assistant). Appointment book karni hai, ya services ke baare mein koi sawal hai?',
+  thanks: 'Dhanyavaad! Aur koi madad chahiye — ya appointment book kar dun?',
+};
+const EXTRA = {
+  en:{askName:'Great, {slot} it is. What is your full name?',askEmail:'Thanks, {name}. What email should I send the calendar invite to? (Or say "skip")',askPhone:'What is your phone / WhatsApp number?',askOptIn:'Shall I send your WhatsApp confirmation and reminders (24h and 2h before) to {phone}? No spam, ever.',optInYes:'Yes, WhatsApp me',optInNo:'No thanks',paused:'Sorry, online booking is paused right now. Please contact {business} directly{contact}.',servicesList:'Here is what we offer:\n{list}\nShall I check open times for one of these?',insuranceUnknown:'Insurance cover depends on your plan, so I do not want to guess. Let me connect you with our team for the exact answer.',handoffSummary:'Visitor: {name} | {contact}\nIntent: {intent}\nSummary: {summary}'},
+  ur:{askName:'Theek hai, {slot} pakka. Aap ka poora naam kya hai?',askEmail:'Shukriya, {name}. Calendar invite kis email par bhejun? (Ya "skip" likh dein)',askPhone:'Aap ka phone / WhatsApp number kya hai?',askOptIn:'Kya main WhatsApp confirmation aur reminders (24 ghante aur 2 ghante pehle) {phone} par bhej dun? Spam bilkul nahi.',optInYes:'Ji haan, WhatsApp karein',optInNo:'Nahi, shukriya',paused:'Maaf karein, online booking abhi band hai. Barah-e-karam {business} se seedha rabta karein{contact}.',servicesList:'Hamari services ye hain:\n{list}\nIn mein se kisi ke khaali waqt check karun?',insuranceUnknown:'Insurance cover aap ke plan par hai, main andaza nahi lagaunga. Team se exact jawab dilwa deta hoon.'},
+  es:{askName:'Perfecto, {slot}. ¿Cuál es su nombre completo?',askEmail:'Gracias, {name}. ¿A qué email envío la invitación? (O diga "omitir")',askPhone:'¿Cuál es su teléfono / WhatsApp?',askOptIn:'¿Envío la confirmación y recordatorios de WhatsApp (24h y 2h antes) al {phone}? Sin spam.',optInYes:'Sí, por WhatsApp',optInNo:'No, gracias',paused:'Perdón, la reserva en línea está pausada. Contacte directamente con {business}{contact}.',servicesList:'Esto ofrecemos:\n{list}\n¿Reviso horarios de alguno?',insuranceUnknown:'La cobertura depende de su plan; no quiero adivinar. Le conecto con el equipo.'},
+  ru:{askName:'Хорошо, {slot}. Как ваше полное имя?',askEmail:'Спасибо, {name}. На какой email отправить приглашение? (Или «пропустить»)',askPhone:'Ваш телефон / WhatsApp?',askOptIn:'Отправить подтверждение и напоминания в WhatsApp (за 24ч и 2ч) на {phone}? Без спама.',optInYes:'Да, в WhatsApp',optInNo:'Нет, спасибо',paused:'Извините, онлайн-запись сейчас приостановлена. Свяжитесь напрямую с {business}{contact}.',servicesList:'Наши услуги:\n{list}\nПроверить свободное время?',insuranceUnknown:'Покрытие зависит от вашего плана, не буду гадать. Соединю вас с командой.'},
+  ar:{askName:'رائع، {slot}. ما اسمك الكامل؟',askEmail:'شكراً، {name}. إلى أي بريد أرسل دعوة التقويم؟ (أو قل "تخطي")',askPhone:'ما رقم هاتفك / واتساب؟',askOptIn:'هل أرسل تأكيد ورسائل تذكير واتساب (قبل 24 ساعة وساعتين) إلى {phone}؟ بدون إزعاج.',optInYes:'نعم، واتساب',optInNo:'لا، شكراً',paused:'عذراً، الحجز عبر الإنترنت متوقف الآن. تواصل مباشرة مع {business}{contact}.',servicesList:'خدماتنا:\n{list}\nهل أتحقق من الأوقات المتاحة؟',insuranceUnknown:'التغطية تعتمد على خطتك، لا أريد التخمين. سأوصلك بالفريق.'},
+};
+for (const [lang,extra] of Object.entries(EXTRA)) Object.assign(STRINGS[lang], extra);
+Object.assign(STRINGS.hi, EXTRA.ur);
 
 /** Translate a key for a language, filling {placeholders}. Falls back to English. */
 export function t(lang, key, vars = {}) {

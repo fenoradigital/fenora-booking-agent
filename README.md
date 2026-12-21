@@ -18,6 +18,30 @@ questions. Zero dependencies, Node 18+.
 
 ---
 
+## White-label: your name, your colours, your business
+
+This agent is a product you install on **any** business website — dental
+clinic, law firm, salon, repair shop. Each customer gets their own
+identity from config, nothing is locked to FENORA:
+
+```json
+{
+  "agentName": "Mia",
+  "businessName": "Bright Smile Dental",
+  "brand": { "primaryColor": "#0e6b5e", "accentColor": "#d4af37", "logoUrl": "" },
+  "defaultLanguage": "en",
+  "supportedLanguages": ["en", "ur", "es", "ru", "ar"]
+}
+```
+
+The character introduces itself as *"Hi! I'm Mia, your Bright Smile
+Dental helping agent (AI assistant)"* — in the visitor's language.
+Services, prices, hours, staff, knowledge base and policies all come
+from that customer's config, so the brain only ever answers with their
+facts. The widget also accepts `data-agent-name`, `data-business-name`
+and `data-primary-color` attributes for instant per-site branding.
+(FENORA's own website demo calls its agent "Feno" — just an example.)
+
 ## ⚡ 5-minute setup
 
 **For non-developers:** if you can open a terminal and copy-paste three
@@ -75,7 +99,7 @@ Bookings persist in a Docker volume. Set env vars in `docker-compose.yml`.
   Or Google Sheets (below), or in-memory for tests.
 - **Speaks the visitor's language** — greets each country in its own
   way: Pakistan → *Assalam-o-Alaikum* (Roman Urdu), UK/US → *Hello*,
-  Spain → *Hola*, Russia → Russian, plus Arabic. The whole booking flow
+  India → *Namaste* (Hindi/Hinglish), Spain → *Hola*, Russia → Russian, plus Arabic. The whole booking flow
   (slots, contact, confirmation, reschedule/cancel, handoff) localizes,
   and if the visitor switches language mid-chat, the agent switches too.
   Configure with `defaultLanguage` + `supportedLanguages` in config.
@@ -97,6 +121,22 @@ Bookings persist in a Docker volume. Set env vars in `docker-compose.yml`.
   (`prompts/system-prompt.md`), tool schemas for OpenAI
   (`schemas/tools.json`) and Anthropic (`schemas/tools.anthropic.json`),
   knowledge-base template (`examples/knowledge-base.md`).
+- **Smarter brain** — intent detection (price, hours, location, services,
+  policies, parking, payment, insurance), typo tolerance ("apointment",
+  "tomorow", "cleening"), and multi-detail extraction: name + email +
+  phone + service + date in ONE message are all remembered, one question
+  at a time, never re-asking what was already answered.
+- **WhatsApp opt-in in chat** — after the phone number, the agent asks
+  permission for WhatsApp confirmation + reminders (24h + 2h). Stored on
+  the booking and in the sheet (`whatsappOptIn` column).
+- **Voice** — widget speaker toggle reads replies aloud (browser TTS, in
+  the chat language) and the mic button takes spoken input where the
+  browser supports speech recognition; typing always works as fallback.
+- **Black-white premium widget** by default (`#111111` + white, gold
+  accent), white-label per customer via `brand` / data attributes.
+- **Licence / hosted plans** — `licence: { key, plan, active, expiresAt }`
+  in the hosted config; inactive/expired politely pauses booking.
+  See `examples/hosted-widget.html`.
 - **Easy setup** — zero-config demo, interactive wizard, friendly config
   validation ("what's wrong + how to fix"), Docker.
 
@@ -194,12 +234,40 @@ Credentials belong in env vars, never in this repo.
 
 ## Reminders (optional)
 
-Set `REMINDER_WEBHOOK_URL` and every booking POSTs a schedule payload
-(24h + 2h reminders with customer contact + calendar link) to your email /
-WhatsApp sender, Zapier, Make, or n8n. This project never fakes sending
-messages itself.
+Set `REMINDER_WEBHOOK_URL` and every booking POSTs a schedule payload to
+your WhatsApp sender, Zapier, Make, or n8n. The payload includes a ready
+WhatsApp confirmation message, a `wa.me` link, and reminder messages
+(default **24h + 2h before**, configurable via
+`reminders.whatsapp.timingsHours` in your config).
 
-## Optional LLM brain
+Honest limits: automated WhatsApp sending needs your own **WhatsApp
+Business API / provider account** connected to that webhook — this project
+prepares the messages and schedule, it never fakes sending. Messages go
+only to customers who **opted in** at booking time
+(`whatsappOptIn: true`). No spam, ever.
+
+## Optional Groq brain (recommended, free tier)
+
+The agent works with no key at all. For smarter free-form answers, add
+Groq (fast, OpenAI-compatible, generous free tier):
+
+1. Create a free account at <https://console.groq.com> and make an API
+   key at <https://console.groq.com/keys>.
+2. Put the key in your server environment ONLY — a local `.env` file or
+   your hosting dashboard (Vercel/Railway/Render env vars):
+   `GROQ_API_KEY=...` and optionally `GROQ_MODEL=llama-3.1-8b-instant`
+   (default; any Groq chat model works).
+3. Restart the server. Startup logs `Brain: Groq (...) + rules fallback`.
+
+**Never** put the key in browser/widget code, chat, or git. Groq only
+answers questions from your business knowledge — booking actions still go
+through the deterministic tools and the confirmation gate, so it cannot
+invent availability, prices, or a confirmed booking. On rate limit,
+timeout or error the agent silently falls back to the rule brain. Free
+tier limits change over time; check your Groq console for current
+requests/tokens-per-minute caps — the built-in cap is 20 calls/minute.
+
+## Optional LLM brain (any provider)
 
 Set `LLM_API_KEY` (any OpenAI-compatible endpoint; `LLM_BASE_URL`,
 `LLM_MODEL` optional). The LLM receives the rendered system prompt and
@@ -237,7 +305,7 @@ agent instead.
 ## Tests
 
 ```bash
-npm test   # 35 tests: availability, lifecycle, policy, privacy, sheet,
+npm test   # 60 tests: availability, lifecycle, policy, privacy, sheet,
            # .ics, prompt rendering, validation, full chat flows
 ```
 

@@ -14,13 +14,13 @@
  * always go through the guarded tools (src/tools.js) either way.
  */
 
-import { resolveConfig } from './config.js';
+import { resolveConfig, licenceActive } from './config.js';
 import { MemoryStore } from './store.js';
 import { createTools, ToolError } from './tools.js';
 import { pickSlots } from './availability.js';
 import { resolveRelativeDate, dateStrOf, addDays } from './time.js';
 import {
-  extractEmail, extractName, extractPhone, extractReference, extractWebsite,
+  extractDetails, extractEmail, extractName, extractPhone, extractReference, extractWebsite,
   isAdviceRequest, isDropOff, isFrustrated, isInjectionAttempt, matchFaq,
   matchService, parseIntent, parseManageIntent, parseYesNo, whatsappLink,
 } from './intents.js';
@@ -56,7 +56,7 @@ export function createAgent(userConfig = {}, options = {}) {
     if (lang === config.defaultLanguage && config.greeting) {
       return typeof config.greeting === 'function' ? config.greeting(config) : config.greeting;
     }
-    return t(lang, 'greeting', { business: config.businessName });
+    return t(lang, 'greeting', { business: config.businessName, agent: config.agentName || 'your assistant' });
   }
 
   function serviceList() {
@@ -126,14 +126,18 @@ export function createAgent(userConfig = {}, options = {}) {
   }
 
   function askContact(session) {
+    // ONE question at a time; anything already given is never re-asked.
     const b = session.booking;
-    const missing = [];
-    if (!b.name) missing.push(tr(session, 'fullName'));
-    if (!b.email) missing.push(tr(session, 'email'));
-    if (!b.phone) missing.push(tr(session, 'phone'));
-    if (!missing.length) return summaryGate(session);
     session.step = 'contact';
-    return { reply: tr(session, 'askContact', { slot: b.slot.label, missing: missing.join(', ') }) };
+    if (!b.name) return { reply: tr(session, 'askName', { slot: b.slot.label }) };
+    if (!b.phone) return { reply: tr(session, 'askPhone') };
+    if (!b.email && !b.emailSkipped) return { reply: tr(session, 'askEmail', { name: b.name.split(' ')[0] }) };
+    if (b.phone && b.whatsappOptIn === undefined && config.reminders?.whatsapp?.enabled !== false) {
+      session.step = 'whatsapp_optin';
+      return { reply: tr(session, 'askOptIn', { phone: b.phone }),
+        quickReplies: [tr(session, 'optInYes'), tr(session, 'optInNo')] };
+    }
+    return summaryGate(session);
   }
 
   async function confirmBooking(session) {
@@ -146,6 +150,8 @@ export function createAgent(userConfig = {}, options = {}) {
         customer_name: b.name,
         phone: b.phone || '',
         email: b.email || '',
+        whatsappOptIn: b.whatsappOptIn === true,
+        notes: b.notes || '',
         confirmed: true, // visitor explicitly said yes at the gate
       });
       session.step = 'done';
@@ -258,7 +264,11 @@ export function createAgent(userConfig = {}, options = {}) {
       return { reply: tr(session, 'escalateAsk', { contact: config.contactName, sla: config.responseSla }) };
     }
     await tools.escalate_to_human({
-      summary: session.history.slice(-6).map((m) => `${m.role}: ${m.text}`).join(' | '),
+      summary: [
+        `Visitor: ${session.booking.name || session.lead.name || 'unknown'} | ${email || phone}`,
+        `Intent: ${intentLabel}${session.currentPageUrl ? ` | page: ${session.currentPageUrl}` : ''}`,
+        `Summary: ${session.history.slice(-6).map((m) => `${m.role}: ${m.text}`).join(' | ')}`,
+      ].join('\n'),
       visitor_email_or_phone: email || phone,
       visitor_name: session.booking.name || session.lead.name || '',
       page_url: session.currentPageUrl || '',
@@ -283,6 +293,13 @@ export function createAgent(userConfig = {}, options = {}) {
     session.history.push({ role: 'user', text });
     session.history = session.history.slice(-12);
     captureLead(session, text);
+    const details = extractDetails(text, config.services);
+    if (details.name && !session.lead.name) session.lead.name = details.name;
+    if (['service','time_pref','slot','contact','whatsapp_optin'].includes(session.step)) {
+      if (details.name && !session.booking.name) session.booking.name = details.name;
+      if (details.email && !session.booking.email) session.booking.email = details.email;
+      if (details.phone && !session.booking.phone) session.booking.phone = details.phone;
+    }
 
     const finish = (result) => {
       session.history.push({ role: 'assistant', text: result.reply });
@@ -301,6 +318,11 @@ export function createAgent(userConfig = {}, options = {}) {
       };
     };
 
+    if (!licenceActive(config, now())) {
+      return finish({ reply: config.licence?.pausedMessage ||
+        tr(session, 'paused', { business: config.businessName,
+          contact: config.whatsappNumber ? ' on WhatsApp below' : '' }), paused: true });
+    }
     // --- Guardrails first ---------------------------------------------------
     if (isInjectionAttempt(text)) {
       return finish({
@@ -336,6 +358,8 @@ export function createAgent(userConfig = {}, options = {}) {
           const service = byNumber || matchService(text, config.services);
           if (service) {
             session.booking.service = service;
+            const pref = resolveRelativeDate(text, now(), config.timezone);
+            if (pref) return finish(await offerSlots(session, pref));
             session.step = 'time_pref';
             return finish({
               reply: tr(session, 'greatChoice', { service: service.name, price: service.price, minutes: service.durationMinutes }),
@@ -388,14 +412,26 @@ export function createAgent(userConfig = {}, options = {}) {
           const phone = extractPhone(text);
           if (email) session.booking.email = email;
           if (phone) session.booking.phone = phone;
+          if (/^(skip|no email|nahi|omitir|пропустить)$/i.test(text.trim()) && session.booking.phone) {
+            session.booking.emailSkipped = true;
+          }
           if (!session.booking.name) {
-            const withoutContact = text
-              .replace(email || '', '').replace(phone || '', '')
+            const withoutContact = text.replace(email || '', '').replace(phone || '', '')
               .replace(/[,;|]/g, ' ').trim();
             const name = extractName(withoutContact);
-            if (name) session.booking.name = name;
+            if (name && !/^(skip|yes|no)$/i.test(name)) session.booking.name = name;
           }
-          if (email || phone || session.booking.name) return finish(askContact(session));
+          if (email || phone || session.booking.name || session.booking.emailSkipped) {
+            return finish(askContact(session));
+          }
+          break;
+        }
+        case 'whatsapp_optin': {
+          const yesNo = parseYesNo(text);
+          if (yesNo !== null) {
+            session.booking.whatsappOptIn = yesNo;
+            return finish(summaryGate(session));
+          }
           break;
         }
         case 'confirm': {
@@ -549,6 +585,9 @@ export function createAgent(userConfig = {}, options = {}) {
       const pref = resolveRelativeDate(text, now(), config.timezone);
       if (session.lead.email) session.booking.email = session.lead.email;
       if (session.lead.phone) session.booking.phone = session.lead.phone;
+      if (details.name) session.booking.name = details.name;
+      if (details.email) session.booking.email = details.email;
+      if (details.phone) session.booking.phone = details.phone;
       if (!session.booking.service) {
         session.step = 'service';
         return finish({
@@ -565,6 +604,28 @@ export function createAgent(userConfig = {}, options = {}) {
         }),
         quickReplies: [tr(session, 'tomorrowMorning'), tr(session, 'tomorrowAfternoon'), tr(session, 'firstAvailable')],
       });
+    }
+
+    const intentAnswers = {
+      price: () => matchFaq('price', config)?.answer(config),
+      hours: () => matchFaq('hours', config)?.answer(config),
+      location: () => matchFaq('where', config)?.answer(config),
+      services: () => tr(session, 'servicesList', { list: serviceList() }),
+      parking: () => config.knowledge?.parking,
+      payment: () => config.knowledge?.payment,
+      policy: () => config.cancellationPolicy,
+      accessibility: () => config.knowledge?.accessibility,
+    };
+    if (intent === 'insurance') {
+      if (config.knowledge?.insurance) {
+        return finish({ reply: config.knowledge.insurance, quickReplies: [quick(session)[0], tr(session, 'talkToPerson')] });
+      }
+      const esc = await escalate(session, text, 'insurance_question');
+      return finish({ ...esc, reply: `${tr(session, 'insuranceUnknown')}\n${esc.reply}` });
+    }
+    if (intentAnswers[intent]) {
+      const answer = intentAnswers[intent]();
+      if (answer) return finish({ reply: answer, quickReplies: [quick(session)[0], tr(session, 'talkToPerson')] });
     }
 
     if (service) {

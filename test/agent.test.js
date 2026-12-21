@@ -12,7 +12,8 @@ async function bookCleaning(agent) {
   await agent.handle(s, 'book a cleaning tomorrow morning');
   await agent.handle(s, '1');
   await agent.handle(s, 'Sara Khan, sara@example.com, +44 7700 900123');
-  const r = await agent.handle(s, 'yes');
+  await agent.handle(s, 'yes'); // WhatsApp opt-in
+  const r = await agent.handle(s, 'yes'); // confirm gate
   return { s, r };
 }
 
@@ -45,11 +46,13 @@ test('full booking flow: real slots, contact, confirmation gate, reference', asy
   assert.equal(r.slots.length, 3);
 
   r = await agent.handle(s, '1');
-  assert.match(r.reply, /full name, email, phone number/);
+  assert.match(r.reply, /What is your full name\?/); // one question at a time
   // Nothing booked before the explicit yes.
   assert.equal((await agent.store.list()).length, 0);
 
   r = await agent.handle(s, 'Sara Khan, sara@example.com, +44 7700 900123');
+  assert.match(r.reply, /WhatsApp confirmation and reminders/); // opt-in before summary
+  r = await agent.handle(s, 'yes');
   assert.match(r.reply, /Please check this before I book it/);
   assert.match(r.reply, /Sara Khan \| sara@example\.com/);
   assert.equal((await agent.store.list()).length, 0);
@@ -71,7 +74,8 @@ test('saying no at the gate books nothing', async () => {
   await agent.handle(s, 'book a checkup tomorrow');
   await agent.handle(s, '1');
   await agent.handle(s, 'Ali Raza ali@example.com 0300 1234567');
-  const r = await agent.handle(s, 'no');
+  await agent.handle(s, 'no'); // WhatsApp opt-in declined
+  const r = await agent.handle(s, 'no'); // gate
   assert.match(r.reply, /nothing is booked yet/);
   assert.equal((await agent.store.list()).length, 0);
 });

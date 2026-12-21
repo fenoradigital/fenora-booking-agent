@@ -30,6 +30,7 @@ import { envSettings, loadBusinessConfig } from './config.js';
 import { createStore } from './store.js';
 import { createTools, ToolError } from './tools.js';
 import { renderSystemPrompt } from './prompt.js';
+import { createGroqBrain } from './groq.js';
 import { icsForBooking } from './calendar.js';
 
 const settings = envSettings();
@@ -87,7 +88,8 @@ async function llm(message, history, cfg, context) {
   return data.choices?.[0]?.message?.content?.trim() || null;
 }
 
-const agent = createAgent(config, { store, tools, notify, llm: settings.llmApiKey ? llm : null });
+const groqBrain = createGroqBrain({ apiKey: settings.groqApiKey, model: settings.groqModel });
+const agent = createAgent(config, { store, tools, notify, llm: groqBrain || (settings.llmApiKey ? llm : null) });
 const sessions = new Map();
 
 // Tiny in-memory rate limit: 60 requests/minute/IP (demo-grade; use a
@@ -149,6 +151,8 @@ const server = createServer(async (req, res) => {
         greeting: agent.greeting(result.language),
         language: result.language,
         businessName: config.businessName,
+        agentName: config.agentName || null,
+        brand: config.brand || null,
       });
     }
 
@@ -226,9 +230,11 @@ server.listen(settings.port, () => {
   console.log('   Then tap "💬 Book / Ask" (bottom right) and try: "Book an appointment"');
   console.log(`   Config: ${source}`);
   console.log(`   Bookings sheet: ${settings.store === 'file' ? settings.sheetPath : settings.store}`);
-  console.log(settings.llmApiKey
-    ? `   Brain: LLM (${settings.llmModel}) + rules`
-    : '   Brain: built-in rules (no API key needed)');
+  console.log(groqBrain
+    ? `   Brain: Groq (${settings.groqModel}) + rules fallback`
+    : settings.llmApiKey
+      ? `   Brain: LLM (${settings.llmModel}) + rules`
+      : '   Brain: built-in rules (no API key needed)');
   console.log('   Make it yours:   npm run setup');
   console.log('   Put it on your website: one script tag — see README "Add it to your website".\n');
 });

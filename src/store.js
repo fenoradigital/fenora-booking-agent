@@ -20,7 +20,7 @@ import { dirname } from 'node:path';
 
 export const SHEET_COLUMNS = [
   'timestamp', 'event', 'reference', 'status', 'service', 'staff',
-  'start', 'end', 'name', 'email', 'phone', 'notes',
+  'start', 'end', 'name', 'email', 'phone', 'whatsappOptIn', 'notes',
 ];
 
 export function sheetRow(event, booking = {}, extra = {}) {

@@ -31,6 +31,20 @@ export function extractWebsite(text = '') {
   return site || null;
 }
 
+export function normalizeText(text=''){return String(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\u0400-\u04ff\u0600-\u06ff\u0900-\u097f ]+/g,' ').replace(/\s+/g,' ').trim();}
+export function editDistance(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 99;let prev=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){let cur=[i];for(let j=1;j<=n;j++)cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur;}return prev[n];}
+export function fuzzyIncludes(text, phrase){
+  const t=normalizeText(text), ph=normalizeText(phrase);
+  if(!ph) return false;
+  if(t.includes(ph)) return true;
+  const words=t.split(' '), pwords=ph.split(' ');
+  // single-word typo tolerance: apointment, tomorow, cleening, prise
+  if(pwords.length===1 && ph.length>=4){
+    const max=ph.length>=8?2:1;
+    return words.some(w=>Math.abs(w.length-ph.length)<=max && editDistance(w,ph)<=max);
+  }
+  return false;
+}
 const DAY_WORDS = ['today', 'tomorrow', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const DATE_RE = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i;
 const TIME_RE = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i;
@@ -66,6 +80,10 @@ export function matchService(text = '', services = []) {
     });
     if (hit) return service;
   }
+  for (const service of services) {
+    const words = [service.name.toLowerCase(), ...(service.keywords || [])];
+    if (words.some((w) => fuzzyIncludes(lower, w))) return service;
+  }
   return null;
 }
 
@@ -77,22 +95,33 @@ export function matchService(text = '', services = []) {
 export function parseIntent(text = '', config) {
   const lower = String(text).toLowerCase().trim();
   if (!lower) return 'unknown';
-  if (/\b(book|booking|appointment|reserve|schedule|visit|reservar|reserva|cita|quiero)\b/.test(lower)) return 'book';
+  if (/\b(book|booking|bookng|bok|buking|appointment|apointment|appointmnt|reserve|schedule|shedule|visit|reservar|reserva|cita|quiero)\b/.test(lower)) return 'book';
   if (/(записаться|запись|приём|прием|حجز|موعد|بکنگ|اپائنٹمنٹ)/.test(lower)) return 'book';
   if (/\b(human|person|real|call me|phone me|speak to|talk to|persona|humano|insaan|banda)\b/.test(lower)) return 'human';
   if (/(человек|оператор|شخص|إنسان|انسان)/.test(lower)) return 'human';
-  if (/^(hi|hello|hey|salam|salaam|assalam|hola|buenos|buenas|marhaba|ahlan|privet|good (morning|afternoon|evening))\b/.test(lower)) return 'greeting';
-  if (/^(здравствуйте|привет|مرحباً|مرحبا|السلام|سلام)/.test(lower)) return 'greeting';
+  if (/^(hi|hello|hey|salam|salaam|assalam|namaste|namaskar|hola|buenos|buenas|marhaba|ahlan|privet|good (morning|afternoon|evening))\b/.test(lower)) return 'greeting';
+  if (/^(здравствуйте|привет|مرحباً|مرحبا|السلام|سلام|नमस्ते)/.test(lower)) return 'greeting';
   if (/\b(thank|thanks|shukria|shukriya|gracias|shukran|great|perfect|nice)\b/.test(lower)) return 'thanks';
   if (/(спасибо|شكراً|شكرا|شکریہ)/.test(lower)) return 'thanks';
-  if (config?.faqs?.some((f) => f.patterns.some((p) => lower.includes(p)))) return 'faq';
+  const has=(...ps)=>ps.some(p=>fuzzyIncludes(lower,p));
+  if (has('price','prices','cost','how much','fee','charges','precio','cuanto','qeemat','kitne paise','kitna','दाम','कीमत')) return 'price';
+  if (has('opening hours','hours','when open','when close','timing','horario','khulne ka waqt','band kab','समय')) return 'hours';
+  if (has('location','address','where are you','directions','kahan hai','pata','पता')) return 'location';
+  if (has('services','what do you offer','service list','kya kya hai','सेवाएँ')) return 'services';
+  if (has('parking','park kar','पार्किंग')) return 'parking';
+  if (has('insurance','insured','bima','बीमा')) return 'insurance';
+  if (has('payment','pay','card','cash','deposit','bhugtan')) return 'payment';
+  if (has('policy','cancellation policy','late fee','refund policy','niyam')) return 'policy';
+  if (has('wheelchair','accessible','accessibility')) return 'accessibility';
+  if (/\b(bok|bookng|apointment|appointmnt|reserv|shedule|buking|booking karni|appointment chahiye|mujhe appointment|namaste.*book)\b/.test(lower)) return 'book';
+  if (config?.faqs?.some((f) => f.patterns.some((p) => fuzzyIncludes(lower,p)))) return 'faq';
   return 'unknown';
 }
 
 /** Find the configured FAQ that matches a message, if any. */
 export function matchFaq(text = '', config) {
   const lower = String(text).toLowerCase();
-  return config?.faqs?.find((f) => f.patterns.some((p) => lower.includes(p))) || null;
+  return config?.faqs?.find((f) => f.patterns.some((p) => fuzzyIncludes(lower, p))) || null;
 }
 
 /** Build a WhatsApp handoff link prefilled with the booking summary. */
@@ -170,4 +199,14 @@ export function extractName(text = '') {
   const words = cleaned.split(' ').filter((w) => w.length >= 2);
   if (!words.length || words.length > 5) return null;
   return words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+
+/** Extract many details from ONE message (name/email/phone/service/reference). */
+export function extractDetails(text='', services=[]){
+  const email=extractEmail(text), phone=extractPhone(text), reference=extractReference(text);
+  const service=services.length?matchService(text,services):null;
+  let name=null;
+  const named=String(text).match(/\b(?:my name is|i am|i'm|this is|mera naam|naam hai|name is)\s+([A-Za-zÀ-ÿ'’.-]+(?:\s+[A-Za-zÀ-ÿ'’.-]+){0,2})/i);
+  if(named) name=extractName(named[1].replace(/\b(and|aur|tomorrow|kal|please|book|appointment)\b.*$/i,''));
+  return {email,phone,reference,service,name,website:email?null:extractWebsite(text)};
 }

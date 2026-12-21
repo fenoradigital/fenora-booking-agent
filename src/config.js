@@ -14,6 +14,20 @@
 const WEEKDAY_HOURS = [['09:00', '18:00']];
 
 export const defaultConfig = {
+  // --- White-label identity (per customer) ---------------------------------
+  // This agent is a product you install on ANY business website. The
+  // character introduces itself with the CUSTOMER's chosen agent name and
+  // business name, in the customer's colours — e.g. "Hi, I'm Mia, your
+  // Bright Smile Dental helping agent". FENORA's own site demo uses
+  // agentName "Feno" for FENORA Digital; that name is an example, not
+  // the product name. Set these per customer in config/business.json.
+  agentName: 'Mia',
+  brand: {
+    primaryColor: '#111111',   // black-white premium default: header/buttons/user bubbles
+    accentColor: '#d4af37',    // highlights
+    logoUrl: '',               // optional customer logo shown in the header
+    character: 'falcon',       // character style key (falcon | simple)
+  },
   businessName: 'Bright Smile Dental',
   businessType: 'dental clinic',
   tagline: 'Gentle dentistry for the whole family',
@@ -32,7 +46,15 @@ export const defaultConfig = {
   // their message) and switches if they switch. Pakistan → Assalam-o-Alaikum
   // (Roman Urdu), UK/US → Hello, Spain → Hola, Russia → Russian, plus Arabic.
   defaultLanguage: 'en',
-  supportedLanguages: ['en', 'ur', 'es', 'ru', 'ar'],
+  supportedLanguages: ['en', 'ur', 'hi', 'es', 'ru', 'ar'],
+
+  // --- Licence / hosted plan ---------------------------------------------
+  // Monthly hosted customers get a licence key; set active:false (or an
+  // expiresAt in the past) and the agent politely pauses instead of
+  // booking. Lifetime/self-hosted installs leave licence unset/active.
+  // Honest limit: this is a config check in the hosted deployment — the
+  // key is verified by YOUR hosted server, never trusted from the browser.
+  licence: { key: '', plan: 'lifetime', active: true, expiresAt: '', pausedMessage: '' },
 
   // --- Calendar / availability -------------------------------------------
   businessHours: {
@@ -50,6 +72,21 @@ export const defaultConfig = {
     'Appointments can be rescheduled or cancelled free of charge up to 24 hours before. ' +
     'Inside 24 hours a late-change fee may apply — the team will confirm.',
   waitlistEnabled: true,
+
+  // --- WhatsApp confirmations & reminders --------------------------------
+  // The agent prepares confirmation + reminder messages and POSTs a
+  // schedule payload to REMINDER_WEBHOOK_URL. Automated WhatsApp sending
+  // needs a WhatsApp Business API / provider account per business — this
+  // project never fakes sending. Messages go only to customers who opted
+  // in at booking time (booking.whatsappOptIn === true). No spam, ever.
+  reminders: {
+    whatsapp: {
+      enabled: true,
+      confirmation: true,          // send a confirmation right after booking
+      timingsHours: [24, 2],       // remind 24h and 2h before (configurable)
+      optInRequired: true,         // only message customers who said yes
+    },
+  },
 
   // --- Services ------------------------------------------------------------
   services: [
@@ -116,7 +153,7 @@ export const defaultConfig = {
   ],
 
   greeting: (c) =>
-    `Hi! I'm ${c.businessName}'s AI assistant. ` +
+    `Hi! I'm ${c.agentName || 'your assistant'}, your ${c.businessName} helping agent (AI assistant). ` +
     'Looking to book an appointment, or have a quick question about our services?',
   quickReplies: ['Book an appointment', 'Prices?', 'Opening hours', 'Reschedule or cancel'],
 };
@@ -131,13 +168,22 @@ export function resolveConfig(userConfig = {}) {
     duration: s.duration || `${s.durationMinutes ?? 30} minutes`,
   }));
   if (!config.hoursText && config.hours) config.hoursText = config.hours;
-  const langs = ['en', 'ur', 'es', 'ru', 'ar'];
+  const langs = ['en', 'ur', 'hi', 'es', 'ru', 'ar'];
   config.supportedLanguages = (config.supportedLanguages || langs).filter((l) => langs.includes(l));
   if (!config.supportedLanguages.length) config.supportedLanguages = ['en'];
   if (!config.supportedLanguages.includes(config.defaultLanguage)) {
     config.defaultLanguage = config.supportedLanguages[0];
   }
   return config;
+}
+
+/** True when the hosted licence allows booking right now. */
+export function licenceActive(config, now = new Date()) {
+  const lic = config?.licence;
+  if (!lic) return true;
+  if (lic.active === false) return false;
+  if (lic.expiresAt && new Date(lic.expiresAt).getTime() < now.getTime()) return false;
+  return true;
 }
 
 export function serviceById(config, serviceId) {
@@ -148,6 +194,8 @@ export function serviceById(config, serviceId) {
 export function envSettings(env = process.env) {
   return {
     port: Number(env.PORT || 3000),
+    groqApiKey: env.GROQ_API_KEY || '',
+    groqModel: env.GROQ_MODEL || 'llama-3.1-8b-instant',
     llmApiKey: env.LLM_API_KEY || '',
     llmBaseUrl: env.LLM_BASE_URL || 'https://api.openai.com/v1',
     llmModel: env.LLM_MODEL || 'gpt-4o-mini',
@@ -158,6 +206,7 @@ export function envSettings(env = process.env) {
     leadWebhookUrl: env.LEAD_WEBHOOK_URL || '',
     escalationWebhookUrl: env.ESCALATION_WEBHOOK_URL || '',
     reminderWebhookUrl: env.REMINDER_WEBHOOK_URL || '',
+    licenceKey: env.BOOKING_LICENCE_KEY || '',
   };
 }
 

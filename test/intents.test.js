@@ -33,7 +33,7 @@ test('matches services by keyword', () => {
 
 test('classifies intents', () => {
   assert.equal(parseIntent('I want to book an appointment', defaultConfig), 'book');
-  assert.equal(parseIntent('how much does it cost?', defaultConfig), 'faq');
+  assert.equal(parseIntent('how much does it cost?', defaultConfig), 'price');
   assert.equal(parseIntent('can I talk to a person?', defaultConfig), 'human');
   assert.equal(parseIntent('hello!', defaultConfig), 'greeting');
   assert.equal(parseIntent('thank you', defaultConfig), 'thanks');

@@ -1,9 +1,13 @@
 /**
  * Embeddable booking-agent widget (vanilla JS, no dependencies).
  *
- * Usage on any website:
+ * Usage on any website (white-label: each customer's own agent name,
+ * business name, colours and logo come from their server config;
+ * data-* attributes below override colours instantly per site):
  *   <script src="https://your-server/widget.js"
- *           data-endpoint="https://your-server/api/chat"></script>
+ *           data-endpoint="https://your-server/api/chat"
+ *           data-agent-name="Mia" data-business-name="Bright Smile Dental"
+ *           data-primary-color="#111111" data-accent-color="#d4af37"></script>
  *
  * Features: AI-disclosed greeting, clickable slot buttons, quick replies,
  * typing indicator, page-context awareness (sends the current path so the
@@ -13,34 +17,43 @@
   var script = document.currentScript;
   var endpoint = (script && script.dataset.endpoint) || '/api/chat';
   var sessionId = null;
-  var businessName = 'Booking assistant';
+  var businessName = (script && script.dataset.businessName) || 'Booking assistant';
+  var agentName = (script && script.dataset.agentName) || '';
+  var primary = (script && script.dataset.primaryColor) || '#111111'; // black-white premium default
+  var accent = (script && script.dataset.accentColor) || '#d4af37';
+  var logoUrl = (script && script.dataset.logoUrl) || '';
+  var voiceOn = false;
+  var currentLang = 'en';
 
   var style = document.createElement('style');
   style.textContent = [
     '.fba-fab{position:fixed;right:18px;bottom:18px;z-index:9999;border:0;border-radius:999px;',
-    'padding:12px 18px;background:#0e6b5e;color:#fff;font:600 15px system-ui;cursor:pointer;',
+    'padding:12px 18px;background:' + primary + ';color:#fff;font:600 15px system-ui;cursor:pointer;',
     'box-shadow:0 8px 24px rgba(0,0,0,.25)}',
     '.fba-panel{position:fixed;right:18px;bottom:76px;z-index:9999;width:min(370px,92vw);',
     'height:min(540px,80vh);display:flex;flex-direction:column;background:#fff;color:#14201d;',
     'border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.3);overflow:hidden;font:15px system-ui}',
-    '.fba-head{background:#0e6b5e;color:#fff;padding:14px 16px;font-weight:700}',
+    '.fba-head{background:' + primary + ';color:#fff;padding:14px 16px;font-weight:700}',
     '.fba-head small{display:block;font-weight:400;opacity:.85}',
     '.fba-list{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px}',
     '.fba-msg{max-width:88%;padding:9px 12px;border-radius:14px;white-space:pre-line;line-height:1.45;margin:0}',
     '.fba-msg.assistant{background:#eef4f2;align-self:flex-start}',
-    '.fba-msg.user{background:#0e6b5e;color:#fff;align-self:flex-end}',
+    '.fba-msg.user{background:' + primary + ';color:#fff;align-self:flex-end}',
     '.fba-typing span{display:inline-block;width:7px;height:7px;margin-right:3px;border-radius:50%;',
-    'background:#0e6b5e;opacity:.35;animation:fba-blink 1s infinite}',
+    'background:' + primary + ';opacity:.35;animation:fba-blink 1s infinite}',
     '.fba-typing span:nth-child(2){animation-delay:.2s}.fba-typing span:nth-child(3){animation-delay:.4s}',
     '@keyframes fba-blink{0%,100%{opacity:.25}50%{opacity:1}}',
     '.fba-quick{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 8px}',
-    '.fba-quick button{border:1px solid #0e6b5e;color:#0e6b5e;background:#fff;border-radius:999px;',
+    '.fba-quick button{border:1px solid ' + primary + ';color:' + primary + ';background:#fff;border-radius:999px;',
     'padding:6px 12px;cursor:pointer;font:13px system-ui;text-align:left}',
-    '.fba-quick button.fba-slot{background:#0e6b5e;color:#fff;font-weight:600}',
+    '.fba-quick button.fba-slot{background:' + primary + ';color:#fff;font-weight:600}',
     '.fba-form{display:flex;gap:8px;padding:12px;border-top:1px solid #e3eae7}',
     '.fba-form input{flex:1;border:1px solid #cfdad6;border-radius:999px;padding:10px 14px;font:15px system-ui}',
-    '.fba-form button{border:0;border-radius:999px;background:#0e6b5e;color:#fff;padding:0 18px;cursor:pointer}',
-    '.fba-wa{display:block;text-align:center;padding:0 14px 12px;color:#0e6b5e;font-size:13px}',
+    '.fba-form button{border:0;border-radius:999px;background:' + primary + ';color:#fff;padding:0 18px;cursor:pointer}',
+    '.fba-voice{border:1px solid #111;background:#fff;color:#111;border-radius:999px;padding:0 12px;cursor:pointer}',
+    '.fba-voice[aria-pressed="true"]{background:#111;color:#fff}',
+    '.fba-head img{height:26px;width:26px;border-radius:50%;vertical-align:-7px;margin-right:8px;object-fit:cover}',
+    '.fba-wa{display:block;text-align:center;padding:0 14px 12px;color:' + primary + ';font-size:13px}',
   ].join('');
   document.head.appendChild(style);
 
@@ -56,10 +69,13 @@
     panel = document.createElement('section');
     panel.className = 'fba-panel';
     panel.innerHTML =
-      '<div class="fba-head"><span class="fba-title">Booking assistant</span>' +
+      '<div class="fba-head">' + (logoUrl ? '<img alt="" src="' + logoUrl.replace(/"/g,'') + '">' : '') +
+      '<span class="fba-title">Booking assistant</span>' +
       '<small>AI assistant · team follows up</small></div>' +
       '<div class="fba-list"></div><div class="fba-quick"></div>' +
       '<form class="fba-form"><input placeholder="Ask anything…" maxlength="1000">' +
+      '<button type="button" class="fba-voice fba-tts" aria-pressed="false" title="Voice replies on/off">🔊</button>' +
+      '<button type="button" class="fba-voice fba-mic" title="Speak instead of typing">🎤</button>' +
       '<button type="submit">Send</button></form>' +
       '<a class="fba-wa" target="_blank" rel="noreferrer">Prefer a person? WhatsApp us</a>';
     document.body.appendChild(panel);
@@ -101,10 +117,17 @@
     function applyData(data, typing) {
       sessionId = data.sessionId || sessionId;
       businessName = data.businessName || businessName;
-      panel.querySelector('.fba-title').textContent = businessName;
+      agentName = data.agentName || agentName;
+      panel.querySelector('.fba-title').textContent =
+        (agentName ? agentName + ' · ' : '') + businessName;
       if (typing) typing.textContent = data.reply || 'Sorry, please try WhatsApp.';
       if (data.whatsapp) wa.href = data.whatsapp;
       panel.dir = data.language === 'ar' ? 'rtl' : 'ltr';
+      currentLang = data.language || currentLang;
+      if (data.brand && data.brand.primaryColor && !(script && script.dataset.primaryColor)) {
+        panel.querySelector('.fba-head').style.background = data.brand.primaryColor;
+      }
+      if (voiceOn && data.reply) speak(data.reply);
       renderActions(data);
       list.scrollTop = list.scrollHeight;
     }
@@ -143,7 +166,9 @@
       .then(function (data) {
         sessionId = data.sessionId || sessionId;
         businessName = data.businessName || businessName;
-        panel.querySelector('.fba-title').textContent = businessName;
+        agentName = data.agentName || agentName;
+        panel.querySelector('.fba-title').textContent =
+          (agentName ? agentName + ' · ' : '') + businessName;
         addMsg('assistant', data.greeting || data.reply);
         if (data.whatsapp) wa.href = data.whatsapp;
         panel.dir = data.language === 'ar' ? 'rtl' : 'ltr';
@@ -151,6 +176,34 @@
       })
       .catch(function () { addMsg('assistant', 'Hi! Ask me anything, or use WhatsApp below.'); });
 
+    var LANG_TAGS = { en:'en-US', ur:'ur-PK', hi:'hi-IN', es:'es-ES', ru:'ru-RU', ar:'ar-SA' };
+    function speak(text) {
+      try {
+        if (!window.speechSynthesis) return;
+        window.speechSynthesis.cancel();
+        var u = new SpeechSynthesisUtterance(String(text).replace(/[*_#•]/g, ''));
+        u.lang = LANG_TAGS[currentLang] || 'en-US';
+        window.speechSynthesis.speak(u);
+      } catch (e) { /* voice is optional; chat still works */ }
+    }
+    var ttsBtn = panel.querySelector('.fba-tts');
+    ttsBtn.onclick = function () {
+      voiceOn = !voiceOn;
+      ttsBtn.setAttribute('aria-pressed', voiceOn ? 'true' : 'false');
+      if (!voiceOn && window.speechSynthesis) window.speechSynthesis.cancel();
+    };
+    var micBtn = panel.querySelector('.fba-mic');
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { micBtn.style.display = 'none'; } // graceful fallback: typing only
+    else micBtn.onclick = function () {
+      try {
+        var rec = new SR();
+        rec.lang = LANG_TAGS[currentLang] || 'en-US';
+        rec.onresult = function (ev) { input.value = ev.results[0][0].transcript; send(); };
+        rec.onerror = function () { input.placeholder = 'Mic not available — please type'; };
+        rec.start();
+      } catch (e) { input.placeholder = 'Mic not available — please type'; }
+    };
     form.onsubmit = function (e) { e.preventDefault(); send(); };
     input.focus();
   }

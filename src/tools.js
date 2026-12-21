@@ -59,7 +59,7 @@ export function createTools({ config, store, now = () => new Date(), notify = as
   }
 
   async function create_booking({
-    service_id, datetime, staff_id, customer_name, phone, email, notes, confirmed,
+    service_id, datetime, staff_id, customer_name, phone, email, notes, confirmed, whatsappOptIn,
   } = {}) {
     if (confirmed !== true) {
       throw new ToolError('confirmation_required',
@@ -107,6 +107,7 @@ export function createTools({ config, store, now = () => new Date(), notify = as
       phone: phone || '',
       email: (email || '').toLowerCase(),
       notes: notes || '',
+      whatsappOptIn: whatsappOptIn === true,
       prepNotes: service.prepNotes || '',
       createdAt: now().toISOString(),
       updatedAt: now().toISOString(),

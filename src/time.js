@@ -113,9 +113,9 @@ export function resolveRelativeDate(text = '', now = new Date(), timeZone = 'UTC
     dateStr = candidate; label = candidate;
   } else if (/\bday after tomorrow\b/.test(lower) || /(pasado mañana|послезавтра|بعد غد|پرسوں)/.test(lower)) {
     dateStr = addDays(todayStr, 2); label = 'day after tomorrow';
-  } else if (/\b(tomorrow|mañana|kal)\b/.test(lower) || /(завтра|غداً|غدا|کل)/.test(lower)) {
+  } else if (/\b(tomorrow|tommorow|tomorow|tomorroww|mañana|kal)\b/.test(lower) || /(завтра|غداً|غدا|کل|कल)/.test(lower)) {
     dateStr = addDays(todayStr, 1); label = 'tomorrow';
-  } else if (/\b(today|hoy|aaj)\b/.test(lower) || /(сегодня|اليوم|آج)/.test(lower)) {
+  } else if (/\b(today|todya|hoy|aaj)\b/.test(lower) || /(сегодня|اليوم|آج|आज)/.test(lower)) {
     dateStr = todayStr; label = 'today';
   } else if (inDays) {
     dateStr = addDays(todayStr, Number(inDays[1])); label = `in ${inDays[1]} days`;
@@ -134,9 +134,9 @@ export function resolveRelativeDate(text = '', now = new Date(), timeZone = 'UTC
   }
 
   let partOfDay = null;
-  if (/\b(morning|subah)\b/.test(lower) || /(por la mañana|утром|صباحاً|صباحا|صبح)/.test(lower)) partOfDay = 'morning';
+  if (/\b(morning|mornig|subah)\b/.test(lower) || /(por la mañana|утром|صباحاً|صباحا|صبح|सुबह)/.test(lower)) partOfDay = 'morning';
   else if (/\b(afternoon|dopahar)\b/.test(lower) || /(por la tarde|днём|днем|بعد الظهر|دوپہر)/.test(lower)) partOfDay = 'afternoon';
-  else if (/\b(evening|shaam|sham)\b/.test(lower) || /(por la noche|вечером|مساءً|مساء|شام)/.test(lower)) partOfDay = 'evening';
+  else if (/\b(evening|evning|shaam|sham)\b/.test(lower) || /(por la noche|вечером|مساءً|مساء|شام)/.test(lower)) partOfDay = 'evening';
 
   let timeHint = null;
   const t12 = lower.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);

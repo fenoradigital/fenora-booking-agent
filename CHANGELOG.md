@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.2.0 — 2026-12-21
+
+Smarter brain, Hindi/Hinglish, WhatsApp opt-in, licence pause, voice,
+optional Groq brain. 60 tests pass.
+
+- **Intent + typo tolerance**: price/hours/location/services/policies/
+  parking/payment/accessibility answered from config; insurance hands
+  off when not in the knowledge base (never guesses). Fuzzy matching
+  understands "apointment", "tomorow", "cleening", "prise".
+- **Multi-detail extraction**: name + email + phone + service + date in
+  one message are all captured; contact flow asks ONE question at a
+  time (name → phone → email, skippable) and never repeats a question.
+- **Hindi/Hinglish** (`hi`): Namaste greeting, Devanagari detection,
+  full booking flow; switch mid-chat like every language.
+- **WhatsApp opt-in step** in chat before the summary; stored on the
+  booking + sheet column; confirmation/reminder plan uses it.
+- **Licence/hosted readiness**: `licence {key, plan, active, expiresAt}`
+  config; inactive/expired agents politely pause instead of booking.
+  `examples/hosted-widget.html` one-script hosted embed. Honest limit:
+  the key is checked in your hosted deployment config — verify it
+  server-side in your billing system, never trust the browser.
+- **Widget**: black-white premium default theme, logo support, voice
+  replies toggle (browser TTS in chat language) + mic input (speech
+  recognition where supported, graceful typing fallback). Fixed the
+  default primary colour bug.
+- **Optional Groq brain** (`src/groq.js`): `GROQ_API_KEY` +
+  `GROQ_MODEL` (default `llama-3.1-8b-instant`), server-side only,
+  canonical system prompt + hard guardrails, rate limit + input caps,
+  silent fallback to the rule/KB brain on missing key/429/timeout/error.
+  Booking actions remain deterministic tools + confirmation gate.
+  Mocked-fetch tests, no real key anywhere.
+
+## Unreleased
+- WhatsApp confirmation + reminder plan: configurable timings (default
+  24h + 2h), opt-in required, ready message text + wa.me link in the
+  reminder webhook payload. Automated sending still needs the business's
+  own WhatsApp Business API/provider — never faked.
+- Licence/hosted model documented for monthly plans (hosted widget +
+  licence key check is the product architecture to build before the first
+  monthly sale; not yet enforced in this repo).
+
+## Unreleased
+
+- **White-label identity**: `agentName` + `brand` (primary/accent
+  colours, logo URL, character) in config. The agent introduces itself
+  with the customer's chosen name and business — "Hi! I'm Mia, your
+  Bright Smile Dental helping agent" — in all five languages. Widget
+  accepts `data-agent-name` / `data-business-name` /
+  `data-primary-color`; chat API returns `agentName` + `brand`.
+  48 tests.
+
 ## 1.1.0 — 2026-12-21
 
 Multilingual booking agent — speaks the visitor's language.
