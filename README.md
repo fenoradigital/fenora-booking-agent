@@ -24,13 +24,14 @@ questions. Zero dependencies, Node 18+.
 commands, you can run this. No coding, no accounts, no API keys.
 
 ```bash
-git clone https://github.com/Ahmad1506/fenora-booking-agent.git
+git clone https://github.com/fenoradigital/fenora-booking-agent.git
 cd fenora-booking-agent
 npm start
 ```
 
 Open the link it prints (http://localhost:3000), tap **💬 Book / Ask**,
-and try *"Book an appointment"*. That is the demo business — a fictional
+and try *"Book an appointment"* — or *"Assalam-o-Alaikum"*, *"Hola"*,
+*"Здравствуйте"* and watch it answer in that language. That is the demo business — a fictional
 dental clinic.
 
 **Make it yours** (2 minutes, plain questions, no code):
@@ -72,6 +73,12 @@ Bookings persist in a Docker volume. Set env vars in `docker-compose.yml`.
 - **Booking sheet** — every create / reschedule / cancel / waitlist /
   escalation / lead writes one row. Default: `data/bookings.csv`.
   Or Google Sheets (below), or in-memory for tests.
+- **Speaks the visitor's language** — greets each country in its own
+  way: Pakistan → *Assalam-o-Alaikum* (Roman Urdu), UK/US → *Hello*,
+  Spain → *Hola*, Russia → Russian, plus Arabic. The whole booking flow
+  (slots, contact, confirmation, reschedule/cancel, handoff) localizes,
+  and if the visitor switches language mid-chat, the agent switches too.
+  Configure with `defaultLanguage` + `supportedLanguages` in config.
 - **Full conversation flows** — AI-disclosed greeting, discovery,
   service → time preference → **2–3 real slots** → name/email/phone →
   **confirmation-summary gate** (nothing books without an explicit "yes")
@@ -109,6 +116,7 @@ Visitor ── widget.js ──▶ POST /api/chat ──▶ agent (rules / optio
 | Piece | File |
 | --- | --- |
 | Conversation engine (flows + guardrails) | `src/agent.js` |
+| Language detection + localized strings (en/ur/es/ru/ar) | `src/i18n.js` |
 | Tools: availability / create / find / update / cancel / escalate | `src/tools.js` |
 | Calendar availability engine | `src/availability.js` |
 | Booking sheet stores (file / memory / Google Sheets) | `src/store.js` |

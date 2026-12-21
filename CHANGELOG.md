@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0 — 2026-12-21
+
+Multilingual booking agent — speaks the visitor's language.
+
+- **Language detection** (`src/i18n.js`): script-first (Cyrillic →
+  Russian, Arabic script → Urdu/Arabic), then greetings/common words for
+  Roman Urdu, Spanish and English. Switching language mid-chat switches
+  the agent; short answers ("yes", "1", an email) keep the current one.
+- **Localized core flow** in English, Roman Urdu, Spanish, Russian and
+  Arabic: AI-disclosed greeting (Assalam-o-Alaikum / Hello / Hola /
+  Здравствуйте / مرحباً), service ask, real slots with localized date
+  labels, name/email/phone, confirmation gate, booked + reference,
+  reschedule/cancel, waitlist, human handoff and errors. Quick-reply
+  buttons localize too, and yes/no, booking, cancel and relative dates
+  ("kal subah", "mañana por la mañana", "завтра утром", "غداً صباحاً")
+  are understood in each language. Arabic renders right-to-left.
+- **Config**: `defaultLanguage` + `supportedLanguages`; business data
+  (service names, prices, policies) stays in the owner's language.
+- System prompt gained a LANGUAGE section; 12 new tests (47 total).
+
 ## 1.0.0 — 2026-12-21
 
 Complete A-to-Z booking agent.

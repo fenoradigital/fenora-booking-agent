@@ -24,9 +24,7 @@ import {
   isAdviceRequest, isDropOff, isFrustrated, isInjectionAttempt, matchFaq,
   matchService, parseIntent, parseManageIntent, parseYesNo, whatsappLink,
 } from './intents.js';
-
-const UNKNOWN_LINE =
-  "I don't have that exact detail on hand—let me connect you with our team so you get the right answer.";
+import { detectLanguage, formatSlotLabel, t } from './i18n.js';
 
 export function createAgent(userConfig = {}, options = {}) {
   const config = resolveConfig(userConfig);
@@ -44,11 +42,21 @@ export function createAgent(userConfig = {}, options = {}) {
       lead: {},
       history: [],
       greeted: false,
+      language: config.defaultLanguage,
     };
   }
 
-  function greeting() {
-    return typeof config.greeting === 'function' ? config.greeting(config) : config.greeting;
+  const langOf = (session) => session?.language || config.defaultLanguage;
+  const tr = (session, key, vars) => t(langOf(session), key, vars);
+  const quick = (session) => t(langOf(session), 'quick');
+
+  function greeting(lang = config.defaultLanguage) {
+    // A custom config greeting wins for the default language; other
+    // languages use the localized AI-disclosed greeting.
+    if (lang === config.defaultLanguage && config.greeting) {
+      return typeof config.greeting === 'function' ? config.greeting(config) : config.greeting;
+    }
+    return t(lang, 'greeting', { business: config.businessName });
   }
 
   function serviceList() {
@@ -80,24 +88,26 @@ export function createAgent(userConfig = {}, options = {}) {
       session.step = config.waitlistEnabled ? 'waitlist_contact' : 'escalate_contact';
       session.pendingIntent = 'waitlist';
       return {
-        reply:
-          `I'm sorry — there are no open ${b.service.name} times in the next ${config.lookaheadDays} days. ` +
-          (config.waitlistEnabled
-            ? 'Shall I add you to the waitlist? Share your name and email or phone, and we will message you if a slot opens. ' +
-              `You can also self-book any time here: ${config.bookingUrl}`
-            : `You can self-book here: ${config.bookingUrl}, or share your contact details and the team will help.`),
-        quickReplies: ['Talk to a person'],
+        reply: tr(session, config.waitlistEnabled ? 'noSlotsWaitlist' : 'noSlots', {
+          service: b.service.name, days: config.lookaheadDays, url: config.bookingUrl,
+        }),
+        quickReplies: [tr(session, 'talkToPerson')],
       };
     }
     session.step = 'slot';
+    // Localize slot labels (Spanish/Russian/Arabic dates) for display+buttons.
+    for (const slot of picks) {
+      const local = formatSlotLabel(langOf(session), slot.start, config.timezone, config.timezoneLabel);
+      if (local) slot.label = local;
+    }
     const lines = picks.map((s, i) =>
-      `• ${s.label}${s.staffName ? ` with ${s.staffName}` : ''}  (${i + 1})`);
+      `• ${s.label}${s.staffName ? tr(session, 'withStaff', { staff: s.staffName }) : ''}  (${i + 1})`);
     return {
       reply:
-        `Here are the closest open times for ${b.service.name}:\n${lines.join('\n')}\n` +
-        'Tap one, reply with its number, or tell me another day that suits you.',
+        `${tr(session, 'slotsIntro', { service: b.service.name })}\n${lines.join('\n')}\n` +
+        tr(session, 'slotsHint'),
       slots: picks,
-      quickReplies: [...picks.map((s) => s.label), 'Another day'],
+      quickReplies: [...picks.map((s) => s.label), tr(session, 'anotherDay')],
     };
   }
 
@@ -105,30 +115,25 @@ export function createAgent(userConfig = {}, options = {}) {
     const b = session.booking;
     session.step = 'confirm';
     return {
-      reply:
-        'Please check this before I book it:\n' +
-        `• Service: ${b.service.name} (${b.service.durationMinutes} minutes, ${b.service.price})\n` +
-        `• When: ${b.slot.label}${b.slot.staffName ? ` with ${b.slot.staffName}` : ''}\n` +
-        `• Where: ${config.location}\n` +
-        `• Name & Contact: ${b.name} | ${b.email || '—'} | ${b.phone || '—'}\n` +
-        'Shall I confirm this booking? Reply "yes" to book, or "no" to change something.',
-      quickReplies: ['Yes, book it', 'No, change something'],
+      reply: tr(session, 'summary', {
+        service: b.service.name, minutes: b.service.durationMinutes, price: b.service.price,
+        slot: b.slot.label,
+        withStaff: b.slot.staffName ? tr(session, 'withStaff', { staff: b.slot.staffName }) : '',
+        location: config.location, name: b.name, email: b.email || '—', phone: b.phone || '—',
+      }),
+      quickReplies: [tr(session, 'yesBook'), tr(session, 'noChange')],
     };
   }
 
   function askContact(session) {
     const b = session.booking;
     const missing = [];
-    if (!b.name) missing.push('full name');
-    if (!b.email) missing.push('email');
-    if (!b.phone) missing.push('phone number');
+    if (!b.name) missing.push(tr(session, 'fullName'));
+    if (!b.email) missing.push(tr(session, 'email'));
+    if (!b.phone) missing.push(tr(session, 'phone'));
     if (!missing.length) return summaryGate(session);
     session.step = 'contact';
-    return {
-      reply:
-        `Great, ${b.slot.label} it is. To send your confirmation and calendar invite, ` +
-        `could I take your ${missing.join(', ')}? You can share them all in one message.`,
-    };
+    return { reply: tr(session, 'askContact', { slot: b.slot.label, missing: missing.join(', ') }) };
   }
 
   async function confirmBooking(session) {
@@ -145,16 +150,17 @@ export function createAgent(userConfig = {}, options = {}) {
       });
       session.step = 'done';
       session.booking = { ...b, reference: booking.reference };
+      const localSlot = formatSlotLabel(langOf(session), booking.start, config.timezone, config.timezoneLabel);
       return {
-        reply:
-          `You're booked, ${b.name}! 🎉\n` +
-          `• ${booking.serviceName} — ${booking.label}${booking.staffName ? ` with ${booking.staffName}` : ''}\n` +
-          `• Booking reference: ${booking.reference}\n` +
-          (booking.prepNotes ? `• Before you come: ${booking.prepNotes}\n` : '') +
-          `Add it to your calendar: ${booking.googleCalendarLink}\n` +
-          'A confirmation will follow from our team. Anything else I can help with?',
+        reply: tr(session, 'booked', {
+          name: b.name, service: booking.serviceName, slot: localSlot || booking.label,
+          withStaff: booking.staffName ? tr(session, 'withStaff', { staff: booking.staffName }) : '',
+          reference: booking.reference,
+          prep: booking.prepNotes ? tr(session, 'prepLine', { prep: booking.prepNotes }) : '',
+          calendar: booking.googleCalendarLink,
+        }),
         booking, ics, done: true,
-        quickReplies: ['Book another', 'Reschedule or cancel'],
+        quickReplies: [tr(session, 'bookAnother'), tr(session, 'rescheduleOrCancel')],
       };
     } catch (err) {
       if (err instanceof ToolError && err.code === 'slot_taken') {
@@ -167,11 +173,7 @@ export function createAgent(userConfig = {}, options = {}) {
   async function startManage(session, action) {
     session.manage = { action, booking: null, latePolicyExplained: false };
     session.step = 'manage_identify';
-    return {
-      reply:
-        `Of course — I can ${action} that for you. ` +
-        'What email address, phone number, or booking reference did you use when booking?',
-    };
+    return { reply: tr(session, 'manageAsk', { action: tr(session, action) }) };
   }
 
   async function manageIdentify(session, text) {
@@ -179,9 +181,7 @@ export function createAgent(userConfig = {}, options = {}) {
     const email = extractEmail(text);
     const phone = extractPhone(text);
     const identifier = reference || email || phone;
-    if (!identifier) {
-      return { reply: 'I need the email, phone number, or booking reference (like FBA-AB12CD) used for the booking.' };
-    }
+    if (!identifier) return { reply: tr(session, 'manageNeedId') };
     try {
       const { bookings } = await tools.find_booking({
         email_or_phone_or_booking_id: identifier,
@@ -189,19 +189,18 @@ export function createAgent(userConfig = {}, options = {}) {
       });
       if (!bookings.length) {
         return {
-          reply:
-            "I couldn't find an upcoming booking with those details. " +
-            'Could you double-check, or would you like me to connect you with the team?',
-          quickReplies: ['Talk to a person', 'Book an appointment'],
+          reply: tr(session, 'manageNotFound'),
+          quickReplies: [tr(session, 'talkToPerson'), quick(session)[0]],
         };
       }
       if (bookings.length > 1) {
         session.manage.candidates = bookings;
         session.step = 'manage_pick';
         return {
-          reply: 'I found these upcoming bookings:\n' + bookings.map((b, i) =>
-            `${i + 1}. ${b.serviceName} — ${b.label} (${b.reference})`).join('\n') +
-            '\nWhich one shall I ' + session.manage.action + '? Reply with its number.',
+          reply: tr(session, 'manageMany', {
+            list: bookings.map((b, i) => `${i + 1}. ${b.serviceName} — ${b.label} (${b.reference})`).join('\n'),
+            action: tr(session, session.manage.action),
+          }),
           quickReplies: bookings.map((b) => b.reference),
         };
       }
@@ -210,30 +209,29 @@ export function createAgent(userConfig = {}, options = {}) {
       if (err instanceof ToolError && err.code === 'verification_required') {
         session.step = 'manage_verify';
         session.manage.reference = reference;
-        return { reply: 'For privacy, could you confirm the email or phone number used for that booking?' };
+        return { reply: tr(session, 'manageVerify') };
       }
       throw err;
     }
   }
 
-  function latePolicyNote(booking) {
+  function latePolicyNote(session, booking) {
     const hoursUntil = (new Date(booking.start).getTime() - now().getTime()) / 3600_000;
     if (hoursUntil >= config.noticeWindowHours) return null;
-    return `Please note: this appointment is inside our ${config.noticeWindowHours}-hour notice window. ${config.cancellationPolicy}`;
+    return tr(session, 'lateNote', { hours: config.noticeWindowHours, policy: config.cancellationPolicy });
   }
 
   async function manageWithBooking(session, booking) {
     session.manage.booking = booking;
-    const note = latePolicyNote(booking);
+    const note = latePolicyNote(session, booking);
     session.manage.latePolicyExplained = Boolean(note);
     if (session.manage.action === 'cancel') {
       session.step = 'cancel_confirm';
       return {
         reply:
-          `Found it: ${booking.serviceName} on ${booking.label} (${booking.reference}).` +
-          (note ? `\n${note}` : '') +
-          '\nJust to confirm, would you like me to cancel this appointment?',
-        quickReplies: ['Yes, cancel it', 'No, keep it'],
+          tr(session, 'found', { service: booking.serviceName, slot: booking.label, reference: booking.reference }) +
+          (note ? `\n${note}` : '') + '\n' + tr(session, 'cancelConfirm'),
+        quickReplies: [tr(session, 'yesCancel'), tr(session, 'noKeep')],
       };
     }
     // reschedule: offer fresh slots for the same service
@@ -246,9 +244,8 @@ export function createAgent(userConfig = {}, options = {}) {
     return {
       ...offered,
       reply:
-        `Found it: ${booking.serviceName} on ${booking.label} (${booking.reference}).` +
-        (note ? `\n${note}` : '') +
-        `\n${offered.reply}`,
+        tr(session, 'found', { service: booking.serviceName, slot: booking.label, reference: booking.reference }) +
+        (note ? `\n${note}` : '') + `\n${offered.reply}`,
     };
   }
 
@@ -258,13 +255,7 @@ export function createAgent(userConfig = {}, options = {}) {
     if (!email && !phone) {
       session.step = 'escalate_contact';
       session.pendingIntent = intentLabel;
-      return {
-        reply:
-          `Of course — ${config.contactName} can help with that. ` +
-          'What name and email or phone number should they reach you on? ' +
-          `They will follow up within ${config.responseSla}. ` +
-          'You can also tap WhatsApp below to message us right away.',
-      };
+      return { reply: tr(session, 'escalateAsk', { contact: config.contactName, sla: config.responseSla }) };
     }
     await tools.escalate_to_human({
       summary: session.history.slice(-6).map((m) => `${m.role}: ${m.text}`).join(' | '),
@@ -275,10 +266,7 @@ export function createAgent(userConfig = {}, options = {}) {
     });
     session.step = 'idle';
     return {
-      reply:
-        `Thank you — I've passed this to ${config.contactName} with a summary of our chat. ` +
-        `They will follow up within ${config.responseSla}. ` +
-        'For anything urgent, WhatsApp below reaches us fastest.',
+      reply: tr(session, 'escalated', { contact: config.contactName, sla: config.responseSla }),
       escalated: true,
     };
   }
@@ -286,7 +274,11 @@ export function createAgent(userConfig = {}, options = {}) {
   async function handle(session, message, context = {}) {
     const text = String(message || '').trim().slice(0, 1000);
     session.currentPageUrl = context.currentPageUrl || session.currentPageUrl || '';
-    if (!text) return { reply: 'Sorry, I did not catch that — could you type it again?', session, done: false };
+    if (!text) return { reply: tr(session, 'empty'), session, done: false, language: langOf(session) };
+
+    // Speak the visitor's language; switch when they switch.
+    const detected = detectLanguage(text);
+    if (detected && config.supportedLanguages.includes(detected)) session.language = detected;
 
     session.history.push({ role: 'user', text });
     session.history = session.history.slice(-12);
@@ -296,6 +288,7 @@ export function createAgent(userConfig = {}, options = {}) {
       session.history.push({ role: 'assistant', text: result.reply });
       return {
         session,
+        language: langOf(session),
         done: Boolean(result.done),
         whatsapp: whatsappLink(config, {
           service: session.booking.service, name: session.booking.name,
@@ -311,18 +304,14 @@ export function createAgent(userConfig = {}, options = {}) {
     // --- Guardrails first ---------------------------------------------------
     if (isInjectionAttempt(text)) {
       return finish({
-        reply:
-          `I'm ${config.businessName}'s AI booking assistant — I can help with services, ` +
-          'prices and appointments. Would you like to book, or ask about a service?',
-        quickReplies: config.quickReplies,
+        reply: tr(session, 'injection', { business: config.businessName }),
+        quickReplies: langOf(session) === config.defaultLanguage ? config.quickReplies : quick(session),
       });
     }
     if (isAdviceRequest(text)) {
       return finish({
-        reply:
-          "I'm not able to give medical, legal or financial advice — but I can book you " +
-          `a consultation with the team who can. Shall I check open times?`,
-        quickReplies: ['Book an appointment', 'Talk to a person'],
+        reply: tr(session, 'advice'),
+        quickReplies: [quick(session)[0], tr(session, 'talkToPerson')],
       });
     }
     if (isFrustrated(text)) return finish(await escalate(session, text, 'complaint'));
@@ -330,11 +319,7 @@ export function createAgent(userConfig = {}, options = {}) {
     if (intent === 'human') return finish(await escalate(session, text, 'human_request'));
     if (isDropOff(text) && session.step !== 'confirm') {
       session.step = 'dropoff_email';
-      return finish({
-        reply:
-          `No problem at all. You can self-book any time here: ${config.bookingUrl} — ` +
-          'or share your email and I will send the booking link so it is waiting in your inbox.',
-      });
+      return finish({ reply: tr(session, 'dropoff', { url: config.bookingUrl }) });
     }
 
     const manageIntent = parseManageIntent(text);
@@ -353,18 +338,16 @@ export function createAgent(userConfig = {}, options = {}) {
             session.booking.service = service;
             session.step = 'time_pref';
             return finish({
-              reply:
-                `Great choice — ${service.name} (${service.price}, ${service.durationMinutes} minutes). ` +
-                'Any preferred day this week, or mornings vs. afternoons?',
-              quickReplies: ['Tomorrow morning', 'Tomorrow afternoon', 'First available'],
+              reply: tr(session, 'greatChoice', { service: service.name, price: service.price, minutes: service.durationMinutes }),
+              quickReplies: [tr(session, 'tomorrowMorning'), tr(session, 'tomorrowAfternoon'), tr(session, 'firstAvailable')],
             });
           }
           break;
         }
         case 'time_pref': {
-          const pref = /first available|any|soonest|earliest/i.test(text)
-            ? {} : resolveRelativeDate(text, now(), config.timezone);
-          if (pref || /first available|any|soonest|earliest/i.test(text)) {
+          const firstAvail = /first available|any|soonest|earliest|lo antes posible|как можно раньше|أقرب وقت|sab se pehla/i.test(text);
+          const pref = firstAvail ? {} : resolveRelativeDate(text, now(), config.timezone);
+          if (pref || firstAvail) {
             return finish(await offerSlots(session, pref || {}));
           }
           break;
@@ -379,17 +362,18 @@ export function createAgent(userConfig = {}, options = {}) {
             if (session.step === 'reschedule_slot') {
               session.step = 'reschedule_confirm';
               return finish({
-                reply:
-                  `Move your ${session.manage.booking.serviceName} to ${chosen.label}` +
-                  `${chosen.staffName ? ` with ${chosen.staffName}` : ''}? Reply "yes" to confirm.`,
-                quickReplies: ['Yes, move it', 'No, keep original'],
+                reply: tr(session, 'moveConfirm', {
+                  service: session.manage.booking.serviceName, slot: chosen.label,
+                  withStaff: chosen.staffName ? tr(session, 'withStaff', { staff: chosen.staffName }) : '',
+                }),
+                quickReplies: [tr(session, 'yesMove'), tr(session, 'noKeepOriginal')],
               });
             }
             return finish(askContact(session));
           }
-          if (/another day|other day|different/i.test(text)) {
+          if (/another day|other day|different|otro día|другой день|يوم آخر|koi aur din/i.test(text)) {
             session.step = 'time_pref';
-            return finish({ reply: 'Of course — which day suits you better? For example "this Thursday" or "next week".' });
+            return finish({ reply: tr(session, 'anotherDayAsk') });
           }
           const pref = resolveRelativeDate(text, now(), config.timezone);
           if (pref?.dateStr || pref?.partOfDay || pref?.timeHint) {
@@ -421,8 +405,8 @@ export function createAgent(userConfig = {}, options = {}) {
             session.step = 'time_pref';
             session.booking.slot = null;
             return finish({
-              reply: 'No problem, nothing is booked yet. What would you like to change — a different day or time?',
-              quickReplies: ['Tomorrow morning', 'First available', 'Talk to a person'],
+              reply: tr(session, 'changeWhat'),
+              quickReplies: [tr(session, 'tomorrowMorning'), tr(session, 'firstAvailable'), tr(session, 'talkToPerson')],
             });
           }
           break;
@@ -433,7 +417,7 @@ export function createAgent(userConfig = {}, options = {}) {
           const email = extractEmail(text);
           const phone = extractPhone(text);
           if (!email && !phone) {
-            return finish({ reply: 'Please share the email or phone number used for that booking so I can verify it.' });
+            return finish({ reply: tr(session, 'manageVerifyAgain') });
           }
           return finish(await manageIdentify(session, `${session.manage.reference} ${email || phone}`));
         }
@@ -453,16 +437,14 @@ export function createAgent(userConfig = {}, options = {}) {
             session.step = 'idle';
             session.manage = null;
             return finish({
-              reply:
-                `Done — your ${booking.serviceName} on ${booking.label} (${booking.reference}) is cancelled. ` +
-                'We hope to see you another time. Anything else I can help with?',
+              reply: tr(session, 'cancelled', { service: booking.serviceName, slot: booking.label, reference: booking.reference }),
               booking, done: true,
             });
           }
           if (yesNo === false) {
             session.step = 'idle';
             session.manage = null;
-            return finish({ reply: 'No problem — your appointment stays as it is. Anything else I can help with?' });
+            return finish({ reply: tr(session, 'keepAppointment') });
           }
           break;
         }
@@ -478,10 +460,12 @@ export function createAgent(userConfig = {}, options = {}) {
               });
               session.step = 'idle';
               session.manage = null;
+              const localSlot = formatSlotLabel(langOf(session), booking.start, config.timezone, config.timezoneLabel);
               return finish({
-                reply:
-                  `Moved! Your ${booking.serviceName} is now on ${booking.label} ` +
-                  `(${booking.reference}). Add it to your calendar: ${booking.googleCalendarLink}`,
+                reply: tr(session, 'moved', {
+                  service: booking.serviceName, slot: localSlot || booking.label,
+                  reference: booking.reference, calendar: booking.googleCalendarLink,
+                }),
                 booking, ics, done: true,
               });
             } catch (err) {
@@ -496,7 +480,7 @@ export function createAgent(userConfig = {}, options = {}) {
           if (yesNo === false) {
             session.step = 'idle';
             session.manage = null;
-            return finish({ reply: 'No problem — your original appointment stays as it is.' });
+            return finish({ reply: tr(session, 'keepOriginal') });
           }
           break;
         }
@@ -510,12 +494,7 @@ export function createAgent(userConfig = {}, options = {}) {
               email: email || '', phone: phone || '',
             });
             session.step = 'idle';
-            return finish({
-              reply:
-                "You're on the waitlist — we will message you as soon as a slot opens. " +
-                `You can also check live availability any time: ${config.bookingUrl}`,
-              done: true,
-            });
+            return finish({ reply: tr(session, 'waitlistDone', { url: config.bookingUrl }), done: true });
           }
           break;
         }
@@ -535,10 +514,7 @@ export function createAgent(userConfig = {}, options = {}) {
           if (email) {
             await store.addLead({ at: now().toISOString(), email, notes: 'booking link requested' });
             session.step = 'idle';
-            return finish({
-              reply: `Done — the booking link is on its way to ${email}. Book whenever it suits you: ${config.bookingUrl}`,
-              done: true,
-            });
+            return finish({ reply: tr(session, 'dropoffDone', { email, url: config.bookingUrl }), done: true });
           }
           break;
         }
@@ -547,12 +523,12 @@ export function createAgent(userConfig = {}, options = {}) {
       }
       // A clear question can interrupt the flow without losing it.
       if (faq && looksLikeQuestion) {
-        return finish({ reply: `${faq.answer(config)}\n\nBack to your booking — ${promptFor(session)}` });
+        return finish({ reply: faq.answer(config) + tr(session, 'backToBooking', { prompt: promptFor(session) }) });
       }
       if (manageIntent && session.step !== 'manage_identify') {
         return finish(await startManage(session, manageIntent === 'find' ? 'reschedule' : manageIntent));
       }
-      return finish({ reply: `Sorry, I did not quite get that. ${promptFor(session)}` });
+      return finish({ reply: tr(session, 'sorry') + promptFor(session) });
     }
 
     // --- Idle / discovery -----------------------------------------------------
@@ -566,7 +542,8 @@ export function createAgent(userConfig = {}, options = {}) {
       : null;
 
     const service = matchService(text, config.services);
-    if (intent === 'book' || (service && /\b(book|appointment|slot|available|when)\b/i.test(text))) {
+    if (intent === 'book' || (service && /\b(book|appointment|slot|available|when|reservar|cita)\b/i.test(text)) ||
+        (service && /(записаться|حجز|موعد)/.test(text))) {
       session.booking = {};
       if (service || pageService) session.booking.service = service || pageService;
       const pref = resolveRelativeDate(text, now(), config.timezone);
@@ -575,28 +552,28 @@ export function createAgent(userConfig = {}, options = {}) {
       if (!session.booking.service) {
         session.step = 'service';
         return finish({
-          reply: `Of course! Which service would you like?\n${serviceList()}\nReply with the name or number.`,
+          reply: tr(session, 'whichService', { list: serviceList() }),
           quickReplies: config.services.map((s) => s.name),
         });
       }
       if (pref) return finish(await offerSlots(session, pref));
       session.step = 'time_pref';
       return finish({
-        reply:
-          `Great choice — ${session.booking.service.name} (${session.booking.service.price}, ` +
-          `${session.booking.service.durationMinutes} minutes). ` +
-          'Any preferred day this week, or mornings vs. afternoons?',
-        quickReplies: ['Tomorrow morning', 'Tomorrow afternoon', 'First available'],
+        reply: tr(session, 'greatChoice', {
+          service: session.booking.service.name, price: session.booking.service.price,
+          minutes: session.booking.service.durationMinutes,
+        }),
+        quickReplies: [tr(session, 'tomorrowMorning'), tr(session, 'tomorrowAfternoon'), tr(session, 'firstAvailable')],
       });
     }
 
     if (service) {
       return finish({
-        reply:
-          `${service.name} is ${service.price} and takes about ${service.durationMinutes} minutes.` +
-          (service.prepNotes ? ` ${service.prepNotes}` : '') +
-          ' Would you like me to check open times?',
-        quickReplies: [`Book ${service.name}`, 'Prices?', 'Opening hours'],
+        reply: tr(session, 'serviceInfo', {
+          service: service.name, price: service.price, minutes: service.durationMinutes,
+          prep: service.prepNotes ? ` ${service.prepNotes}` : '',
+        }),
+        quickReplies: [tr(session, 'bookService', { service: service.name }), tr(session, 'prices'), tr(session, 'openingHours')],
       });
     }
 
@@ -604,26 +581,23 @@ export function createAgent(userConfig = {}, options = {}) {
       session.greeted = true;
       if (intent === 'greeting') {
         const pageNote = pageService
-          ? ` I see you're looking at ${pageService.name} — happy to check open times for it.`
-          : '';
-        return finish({ reply: greeting() + pageNote, quickReplies: config.quickReplies });
+          ? tr(session, 'pageNote', { service: pageService.name }) : '';
+        return finish({
+          reply: greeting(langOf(session)) + pageNote,
+          quickReplies: langOf(session) === config.defaultLanguage ? config.quickReplies : quick(session),
+        });
       }
     }
     if (intent === 'thanks') {
-      return finish({ reply: 'You are welcome! Anything else I can help with — or shall I book you in?' });
+      return finish({ reply: tr(session, 'thanks') });
     }
 
     const faq = matchFaq(text, config);
-    if (faq) return finish({ reply: faq.answer(config), quickReplies: ['Book an appointment', 'Talk to a person'] });
+    if (faq) return finish({ reply: faq.answer(config), quickReplies: [quick(session)[0], tr(session, 'talkToPerson')] });
 
     if (session.lead.email || session.lead.phone) {
       await store.addLead({ at: now().toISOString(), ...session.lead, notes: 'shared in chat' });
-      return finish({
-        reply:
-          'Thank you, I have noted your details and the team will follow up. ' +
-          'Would you like to book an appointment while you are here?',
-        quickReplies: ['Book an appointment'],
-      });
+      return finish({ reply: tr(session, 'leadNoted'), quickReplies: [quick(session)[0]] });
     }
 
     // Free-form question: optional LLM with the rendered system prompt,
@@ -638,19 +612,19 @@ export function createAgent(userConfig = {}, options = {}) {
       } catch { /* fall through to the handoff line */ }
     }
     const escalated = await escalate(session, text, 'unknown_question');
-    return finish({ ...escalated, reply: `${UNKNOWN_LINE}\n${escalated.reply}` });
+    return finish({ ...escalated, reply: `${tr(session, 'unknown')}\n${escalated.reply}` });
   }
 
   function promptFor(session) {
     switch (session.step) {
-      case 'service': return `which service would you like?\n${serviceList()}`;
-      case 'time_pref': return 'which day or time of day suits you? For example "tomorrow morning".';
+      case 'service': return tr(session, 'promptService', { list: serviceList() });
+      case 'time_pref': return tr(session, 'promptTime');
       case 'slot':
-      case 'reschedule_slot': return 'which of those times works? Reply with its number, or tell me another day.';
-      case 'contact': return 'could I take your full name, email and phone number in one message?';
-      case 'confirm': return 'shall I confirm this booking? Reply "yes" to book.';
-      case 'manage_identify': return 'what email, phone number, or booking reference did you use?';
-      default: return 'how can I help?';
+      case 'reschedule_slot': return tr(session, 'promptSlot');
+      case 'contact': return tr(session, 'promptContact');
+      case 'confirm': return tr(session, 'promptConfirm');
+      case 'manage_identify': return tr(session, 'promptManage');
+      default: return tr(session, 'promptHelp');
     }
   }
 

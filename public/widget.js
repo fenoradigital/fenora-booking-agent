@@ -104,6 +104,7 @@
       panel.querySelector('.fba-title').textContent = businessName;
       if (typing) typing.textContent = data.reply || 'Sorry, please try WhatsApp.';
       if (data.whatsapp) wa.href = data.whatsapp;
+      panel.dir = data.language === 'ar' ? 'rtl' : 'ltr';
       renderActions(data);
       list.scrollTop = list.scrollHeight;
     }
@@ -145,6 +146,7 @@
         panel.querySelector('.fba-title').textContent = businessName;
         addMsg('assistant', data.greeting || data.reply);
         if (data.whatsapp) wa.href = data.whatsapp;
+        panel.dir = data.language === 'ar' ? 'rtl' : 'ltr';
         renderActions(data);
       })
       .catch(function () { addMsg('assistant', 'Hi! Ask me anything, or use WhatsApp below.'); });

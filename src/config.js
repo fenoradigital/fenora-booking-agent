@@ -27,6 +27,13 @@ export const defaultConfig = {
   bookingUrl: 'https://example.com/book',
   responseSla: '2 business hours',
 
+  // --- Languages -------------------------------------------------------------
+  // The agent greets and books in the visitor's language (detected from
+  // their message) and switches if they switch. Pakistan → Assalam-o-Alaikum
+  // (Roman Urdu), UK/US → Hello, Spain → Hola, Russia → Russian, plus Arabic.
+  defaultLanguage: 'en',
+  supportedLanguages: ['en', 'ur', 'es', 'ru', 'ar'],
+
   // --- Calendar / availability -------------------------------------------
   businessHours: {
     mon: WEEKDAY_HOURS, tue: WEEKDAY_HOURS, wed: WEEKDAY_HOURS,
@@ -48,22 +55,22 @@ export const defaultConfig = {
   services: [
     {
       id: 'checkup', name: 'Dental check-up', price: '$60', durationMinutes: 30,
-      bufferMinutes: 10, keywords: ['check', 'checkup', 'check-up', 'exam'],
+      bufferMinutes: 10, keywords: ['check', 'checkup', 'check-up', 'exam', 'revisión', 'осмотр', 'فحص', 'muaina'],
       prepNotes: 'Please arrive 5 minutes early and bring your insurance card if you have one.',
     },
     {
       id: 'cleaning', name: 'Cleaning & polish', price: '$90', durationMinutes: 45,
-      bufferMinutes: 10, keywords: ['clean', 'cleaning', 'polish', 'hygienist'],
+      bufferMinutes: 10, keywords: ['clean', 'cleaning', 'polish', 'hygienist', 'limpieza', 'чистк', 'تنظيف', 'safai'],
       prepNotes: 'No special preparation needed. Avoid eating for 30 minutes after polishing.',
     },
     {
       id: 'whitening', name: 'Teeth whitening', price: '$250', durationMinutes: 60,
-      bufferMinutes: 15, keywords: ['whiten', 'whitening', 'bleach'],
+      bufferMinutes: 15, keywords: ['whiten', 'whitening', 'bleach', 'blanqueamiento', 'отбеливани', 'تبييض'],
       prepNotes: 'Avoid coffee, tea and red wine for 24 hours before your appointment.',
     },
     {
       id: 'emergency', name: 'Emergency appointment', price: 'from $80', durationMinutes: 30,
-      bufferMinutes: 10, keywords: ['emergency', 'pain', 'toothache', 'broken', 'urgent'],
+      bufferMinutes: 10, keywords: ['emergency', 'pain', 'toothache', 'broken', 'urgent', 'urgencia', 'dolor', 'срочно', 'боль', 'طوارئ', 'ألم', 'dard'],
       prepNotes: 'If you have swelling or fever, please call us straight away as well.',
     },
   ],
@@ -89,13 +96,13 @@ export const defaultConfig = {
   },
   faqs: [
     {
-      patterns: ['price', 'cost', 'how much', 'fee', 'charge'],
+      patterns: ['price', 'cost', 'how much', 'fee', 'charge', 'precio', 'precios', 'cuánto', 'цена', 'цены', 'أسعار', 'السعر', 'qeemat', 'kitne'],
       answer: (c) =>
         `Our prices: ${c.services.map((s) => `${s.name} ${s.price}`).join(', ')}. ` +
         'Want me to check open times?',
     },
     {
-      patterns: ['hour', 'open', 'close', 'when are you'],
+      patterns: ['hour', 'open', 'close', 'when are you', 'horario', 'часы', 'ساعات', 'timing'],
       answer: (c) => `We are open ${c.hoursText}. Would you like me to check open times?`,
     },
     {
@@ -124,6 +131,12 @@ export function resolveConfig(userConfig = {}) {
     duration: s.duration || `${s.durationMinutes ?? 30} minutes`,
   }));
   if (!config.hoursText && config.hours) config.hoursText = config.hours;
+  const langs = ['en', 'ur', 'es', 'ru', 'ar'];
+  config.supportedLanguages = (config.supportedLanguages || langs).filter((l) => langs.includes(l));
+  if (!config.supportedLanguages.length) config.supportedLanguages = ['en'];
+  if (!config.supportedLanguages.includes(config.defaultLanguage)) {
+    config.defaultLanguage = config.supportedLanguages[0];
+  }
   return config;
 }
 

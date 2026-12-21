@@ -111,11 +111,11 @@ export function resolveRelativeDate(text = '', now = new Date(), timeZone = 'UTC
     let candidate = `${ty}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     if (candidate < todayStr) candidate = addDays(candidate, 365).replace(/^\d{4}/, String(ty + 1));
     dateStr = candidate; label = candidate;
-  } else if (/\bday after tomorrow\b/.test(lower)) {
+  } else if (/\bday after tomorrow\b/.test(lower) || /(pasado mañana|послезавтра|بعد غد|پرسوں)/.test(lower)) {
     dateStr = addDays(todayStr, 2); label = 'day after tomorrow';
-  } else if (/\btomorrow\b/.test(lower)) {
+  } else if (/\b(tomorrow|mañana|kal)\b/.test(lower) || /(завтра|غداً|غدا|کل)/.test(lower)) {
     dateStr = addDays(todayStr, 1); label = 'tomorrow';
-  } else if (/\btoday\b/.test(lower)) {
+  } else if (/\b(today|hoy|aaj)\b/.test(lower) || /(сегодня|اليوم|آج)/.test(lower)) {
     dateStr = todayStr; label = 'today';
   } else if (inDays) {
     dateStr = addDays(todayStr, Number(inDays[1])); label = `in ${inDays[1]} days`;
@@ -128,15 +128,15 @@ export function resolveRelativeDate(text = '', now = new Date(), timeZone = 'UTC
       if (wd[1] === 'next') delta = delta === 0 ? 7 : delta + 7;
       else if (delta === 0) delta = 7; // bare/this weekday today → next week occurrence is safer to offer
       dateStr = addDays(todayStr, delta); label = wd[0].trim();
-    } else if (/\bnext week\b/.test(lower)) {
+    } else if (/\b(next week|próxima semana|agle haftay|aglay haftay)\b/.test(lower) || /(следующей неделе|الأسبوع القادم|اگلے ہفتے)/.test(lower)) {
       dateStr = addDays(todayStr, 7); label = 'next week';
     }
   }
 
   let partOfDay = null;
-  if (/\bmorning\b/.test(lower)) partOfDay = 'morning';
-  else if (/\bafternoon\b/.test(lower)) partOfDay = 'afternoon';
-  else if (/\bevening\b/.test(lower)) partOfDay = 'evening';
+  if (/\b(morning|subah)\b/.test(lower) || /(por la mañana|утром|صباحاً|صباحا|صبح)/.test(lower)) partOfDay = 'morning';
+  else if (/\b(afternoon|dopahar)\b/.test(lower) || /(por la tarde|днём|днем|بعد الظهر|دوپہر)/.test(lower)) partOfDay = 'afternoon';
+  else if (/\b(evening|shaam|sham)\b/.test(lower) || /(por la noche|вечером|مساءً|مساء|شام)/.test(lower)) partOfDay = 'evening';
 
   let timeHint = null;
   const t12 = lower.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);

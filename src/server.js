@@ -146,7 +146,8 @@ const server = createServer(async (req, res) => {
         whatsapp: result.whatsapp,
         bookingUrl: result.bookingUrl,
         booking: result.booking || null,
-        greeting: agent.greeting(),
+        greeting: agent.greeting(result.language),
+        language: result.language,
         businessName: config.businessName,
       });
     }

@@ -59,8 +59,11 @@ export function matchService(text = '', services = []) {
   for (const service of services) {
     const words = [service.name.toLowerCase(), ...(service.keywords || [])];
     // Word-boundary match so e.g. keyword "exam" does not fire on "example.com".
-    const hit = words.some((w) =>
-      new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|ing|ed)?\\b`).test(lower));
+    const hit = words.some((w) => {
+      // \b is ASCII-only in JS, so Cyrillic/Arabic keywords match by substring.
+      if (/[^\x00-\x7F]/.test(w)) return lower.includes(w);
+      return new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|ing|ed)?\\b`).test(lower);
+    });
     if (hit) return service;
   }
   return null;
@@ -74,10 +77,14 @@ export function matchService(text = '', services = []) {
 export function parseIntent(text = '', config) {
   const lower = String(text).toLowerCase().trim();
   if (!lower) return 'unknown';
-  if (/\b(book|booking|appointment|reserve|schedule|visit)\b/.test(lower)) return 'book';
-  if (/\b(human|person|real|call me|phone me|speak to|talk to)\b/.test(lower)) return 'human';
-  if (/^(hi|hello|hey|salam|assalam|good (morning|afternoon|evening))\b/.test(lower)) return 'greeting';
-  if (/\b(thank|thanks|shukria|great|perfect|nice)\b/.test(lower)) return 'thanks';
+  if (/\b(book|booking|appointment|reserve|schedule|visit|reservar|reserva|cita|quiero)\b/.test(lower)) return 'book';
+  if (/(записаться|запись|приём|прием|حجز|موعد|بکنگ|اپائنٹمنٹ)/.test(lower)) return 'book';
+  if (/\b(human|person|real|call me|phone me|speak to|talk to|persona|humano|insaan|banda)\b/.test(lower)) return 'human';
+  if (/(человек|оператор|شخص|إنسان|انسان)/.test(lower)) return 'human';
+  if (/^(hi|hello|hey|salam|salaam|assalam|hola|buenos|buenas|marhaba|ahlan|privet|good (morning|afternoon|evening))\b/.test(lower)) return 'greeting';
+  if (/^(здравствуйте|привет|مرحباً|مرحبا|السلام|سلام)/.test(lower)) return 'greeting';
+  if (/\b(thank|thanks|shukria|shukriya|gracias|shukran|great|perfect|nice)\b/.test(lower)) return 'thanks';
+  if (/(спасибо|شكراً|شكرا|شکریہ)/.test(lower)) return 'thanks';
   if (config?.faqs?.some((f) => f.patterns.some((p) => lower.includes(p)))) return 'faq';
   return 'unknown';
 }
@@ -103,17 +110,23 @@ export function whatsappLink(config, booking = {}) {
 /** Yes / no answers for confirmation gates. */
 export function parseYesNo(text = '') {
   const lower = String(text).toLowerCase().trim();
-  if (/^(yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|correct|go ahead|book it|haan|ji)\b/.test(lower)) return true;
+  if (/^(yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|correct|go ahead|book it|haan|ji haan|ji|si)\b/.test(lower)) return true;
+  if (/^sí(?=[\s,!.]|$)/.test(lower)) return true;
+  if (/^(да|نعم|جی ہاں|ہاں)/.test(lower)) return true;
   if (/^(no|nope|nah|not yet|wait|stop|nahi)\b/.test(lower)) return false;
+  if (/^(нет|لا|نہیں)/.test(lower)) return false;
   return null;
 }
 
 /** Reschedule / cancel / manage-existing-booking intent. */
 export function parseManageIntent(text = '') {
   const lower = String(text).toLowerCase();
-  if (/\b(reschedule|re-schedule|move my|change my|shift my|different time|another time)\b/.test(lower)) return 'reschedule';
-  if (/\b(cancel|call off)\b/.test(lower)) return 'cancel';
-  if (/\b(my booking|my appointment|booking reference|find my)\b/.test(lower)) return 'find';
+  if (/\b(reschedule|re-schedule|move my|change my|shift my|different time|another time|cambiar|reprogramar|waqt badal|time badal)\b/.test(lower)) return 'reschedule';
+  if (/(перенести|перенос|تغيير|وقت بدل)/.test(lower)) return 'reschedule';
+  if (/\b(cancel|call off|cancelar)\b/.test(lower)) return 'cancel';
+  if (/(отменить|отмена|إلغاء|منسوخ)/.test(lower)) return 'cancel';
+  if (/\b(my booking|my appointment|booking reference|find my|mi cita|mi reserva)\b/.test(lower)) return 'find';
+  if (/(моя запись|حجزي)/.test(lower)) return 'find';
   return null;
 }
 
@@ -151,7 +164,7 @@ export function extractReference(text = '') {
 export function extractName(text = '') {
   const cleaned = String(text)
     .replace(/^(my name is|i am|i'm|this is|name:?)\s+/i, '')
-    .replace(/[^A-Za-zÀ-ÿ'’ .-]/g, ' ')
+    .replace(/[^A-Za-zÀ-ÿ\u0400-\u04FF\u0600-\u06FF'’ .-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   const words = cleaned.split(' ').filter((w) => w.length >= 2);

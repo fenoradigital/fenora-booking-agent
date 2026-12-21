@@ -12,7 +12,8 @@
     "./store": "./src/store.js",
     "./calendar": "./src/calendar.js",
     "./prompt": "./src/prompt.js",
-    "./intents": "./src/intents.js"
+    "./intents": "./src/intents.js",
+    "./i18n": "./src/i18n.js"
   },
   "homepage": "https://fenora-digital.vercel.app",
   "keywords": [
@@ -23,7 +24,9 @@
     "lead-capture",
     "small-business",
     "whatsapp",
-    "open-source"
+    "open-source",
+    "multilingual",
+    "i18n"
   ],
   "license": "MIT",
   "main": "src/agent.js",
@@ -35,5 +38,5 @@
     "test": "node --test"
   },
   "type": "module",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }
