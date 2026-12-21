@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fenora-booking-agent — demo</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#0b1512;color:#eef4f2}
+  main{max-width:720px;margin:0 auto;padding:64px 20px}
+  h1{font-size:40px;line-height:1.1}
+  .accent{color:#35c9a7}
+  code{background:#16241f;padding:2px 7px;border-radius:6px}
+  pre{background:#16241f;padding:16px;border-radius:12px;overflow:auto}
+  a{color:#35c9a7}
+</style>
+</head>
+<body>
+<main>
+  <h1>fenora-booking-agent <span class="accent">demo</span></h1>
+  <p>A small embeddable booking &amp; lead-capture AI chat agent for small
+     business websites — generalized from the assistant running on
+     <a href="https://fenora-digital.vercel.app">fenora-digital.vercel.app</a>.</p>
+  <p>Tap <strong>💬 Book / Ask</strong> (bottom right) and try:</p>
+  <ul>
+    <li>“Book a cleaning tomorrow morning” → tap a real open time slot</li>
+    <li>“How much is a cleaning?” → prices from the knowledge base</li>
+    <li>“Reschedule my appointment” → find, verify, move it</li>
+    <li>“I want to talk to a person” → team handoff + WhatsApp</li>
+  </ul>
+  <p>Every booking is written to <code>data/bookings.csv</code> — your
+     booking sheet. Make it your own business with <code>npm run setup</code>.</p>
+  <p>Embed it on any site with one script tag:</p>
+  <pre>&lt;script src="https://your-server/widget.js"
+        data-endpoint="https://your-server/api/chat"&gt;&lt;/script&gt;</pre>
+  <p><small>Demo business data is fictional. Built by
+     <a href="https://fenora-digital.vercel.app">FENORA Digital</a> — Be found first.</small></p>
+</main>
+<script src="/widget.js" data-endpoint="/api/chat"></script>
+</body>
+</html>
