@@ -1,0 +1,207 @@
+[
+  {
+    "function": {
+      "description": "Check real open appointment slots for a service. Always call this BEFORE suggesting any dates or times to the visitor. Returns slots with ISO start/end, staff and a human label with timezone.",
+      "name": "check_availability",
+      "parameters": {
+        "properties": {
+          "date_range": {
+            "description": "Optional date window in the business timezone (YYYY-MM-DD). Defaults to today through the lookahead window.",
+            "properties": {
+              "from": {
+                "description": "Start date, YYYY-MM-DD.",
+                "type": "string"
+              },
+              "to": {
+                "description": "End date, YYYY-MM-DD.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "service_id": {
+            "description": "Service ID from the knowledge base, e.g. 'cleaning'.",
+            "type": "string"
+          },
+          "staff_id": {
+            "description": "Optional preferred staff member ID.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_id"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "description": "Create a booking. Call ONLY after the visitor has seen the summary (service, when, where, name & contact) and explicitly confirmed. Set confirmed=true only on that explicit yes.",
+      "name": "create_booking",
+      "parameters": {
+        "properties": {
+          "confirmed": {
+            "description": "True only after the visitor explicitly confirmed the booking summary.",
+            "type": "boolean"
+          },
+          "customer_name": {
+            "description": "Visitor's full name.",
+            "type": "string"
+          },
+          "datetime": {
+            "description": "Slot start as ISO 8601 datetime, exactly as returned by check_availability.",
+            "type": "string"
+          },
+          "email": {
+            "description": "Visitor's email address.",
+            "type": "string"
+          },
+          "notes": {
+            "description": "Optional notes for the team.",
+            "type": "string"
+          },
+          "phone": {
+            "description": "Visitor's phone number.",
+            "type": "string"
+          },
+          "service_id": {
+            "description": "Service ID from the knowledge base.",
+            "type": "string"
+          },
+          "staff_id": {
+            "description": "Staff member ID from the chosen slot, if any.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_id",
+          "datetime",
+          "customer_name",
+          "confirmed"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "description": "Find existing bookings before rescheduling or cancelling. By email/phone returns upcoming bookings; by booking reference (FBA-XXXXXX) a matching verify email/phone is required before details are exposed.",
+      "name": "find_booking",
+      "parameters": {
+        "properties": {
+          "email_or_phone_or_booking_id": {
+            "description": "Email address, phone number, or booking reference used when booking.",
+            "type": "string"
+          },
+          "verify": {
+            "description": "Email or phone matching the booking; required when looking up by reference.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email_or_phone_or_booking_id"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "description": "Reschedule a booking to a new slot. Verify the booking first with find_booking, check the new time with check_availability, and explain the notice-window policy if inside it.",
+      "name": "update_booking",
+      "parameters": {
+        "properties": {
+          "acknowledge_late_policy": {
+            "description": "True after the visitor was told the late-change policy and still wants to proceed.",
+            "type": "boolean"
+          },
+          "booking_id": {
+            "description": "Booking reference, e.g. FBA-AB12CD.",
+            "type": "string"
+          },
+          "new_datetime": {
+            "description": "New slot start as ISO 8601 datetime from check_availability.",
+            "type": "string"
+          },
+          "staff_id": {
+            "description": "Optional new staff member ID.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "booking_id",
+          "new_datetime"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "description": "Cancel a booking after explicit visitor confirmation. Verify first with find_booking and explain the notice-window policy if inside it.",
+      "name": "cancel_booking",
+      "parameters": {
+        "properties": {
+          "acknowledge_late_policy": {
+            "description": "True after the visitor was told the late-change policy and still wants to proceed.",
+            "type": "boolean"
+          },
+          "booking_id": {
+            "description": "Booking reference, e.g. FBA-AB12CD.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Optional cancellation reason.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "booking_id"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "description": "Hand the conversation to the human team: visitor asked for a person, is frustrated/complaining, wants a refund, or needs custom pricing/coordination. Collect name + email/phone first when possible.",
+      "name": "escalate_to_human",
+      "parameters": {
+        "properties": {
+          "intent": {
+            "description": "Book / reschedule / cancel / question / complaint.",
+            "type": "string"
+          },
+          "page_url": {
+            "description": "Page the visitor was on.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "3-bullet summary: visitor, page/intent, details discussed.",
+            "type": "string"
+          },
+          "visitor_email_or_phone": {
+            "description": "Visitor's email or phone for follow-up.",
+            "type": "string"
+          },
+          "visitor_name": {
+            "description": "Visitor's name, if known.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "visitor_email_or_phone"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  }
+]
