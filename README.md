@@ -255,8 +255,9 @@ Groq (fast, OpenAI-compatible, generous free tier):
    key at <https://console.groq.com/keys>.
 2. Put the key in your server environment ONLY — a local `.env` file or
    your hosting dashboard (Vercel/Railway/Render env vars):
-   `GROQ_API_KEY=...` and optionally `GROQ_MODEL=llama-3.1-8b-instant`
-   (default; any Groq chat model works).
+   `GROQ_API_KEY=...` and optionally `GROQ_MODEL=openai/gpt-oss-20b`
+   (the default, verified on the FENORA Groq account; model availability
+   can vary by account, so check your Groq console if you change it).
 3. Restart the server. Startup logs `Brain: Groq (...) + rules fallback`.
 
 **Never** put the key in browser/widget code, chat, or git. Groq only

@@ -105,7 +105,8 @@ test('groq brain: mocked fetch, guardrails, fallback on error/429/no key', async
   assert.equal(reply, 'We are open Mon-Fri.');
   assert.match(seen.url, /api\.groq\.com/);
   const body = JSON.parse(seen.opts.body);
-  assert.equal(body.model, 'llama-3.1-8b-instant');
+  assert.equal(body.model, 'openai/gpt-oss-20b');
+  assert.ok(body.max_tokens >= 1024, 'max_tokens must leave room for reasoning + reply');
   assert.match(body.messages[0].content, /Bright Smile Dental/);
   assert.match(body.messages[0].content, /Never say a booking is confirmed/);
 

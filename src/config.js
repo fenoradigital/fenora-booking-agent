@@ -195,7 +195,7 @@ export function envSettings(env = process.env) {
   return {
     port: Number(env.PORT || 3000),
     groqApiKey: env.GROQ_API_KEY || '',
-    groqModel: env.GROQ_MODEL || 'llama-3.1-8b-instant',
+    groqModel: env.GROQ_MODEL || 'openai/gpt-oss-20b',
     llmApiKey: env.LLM_API_KEY || '',
     llmBaseUrl: env.LLM_BASE_URL || 'https://api.openai.com/v1',
     llmModel: env.LLM_MODEL || 'gpt-4o-mini',

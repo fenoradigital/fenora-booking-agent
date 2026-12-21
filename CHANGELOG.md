@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1 — 2026-12-21
+
+- **Groq default model fixed**: `openai/gpt-oss-20b` (verified working
+  on the FENORA Groq account). The previous default,
+  `llama-3.1-8b-instant`, is not available on that account and returned
+  404. `GROQ_MODEL` still overrides it.
+- **Generous `max_tokens` (1024)** for Groq replies, so reasoning-model
+  tokens do not crowd out the visible answer.
+
 ## 1.2.0 — 2026-12-21
 
 Smarter brain, Hindi/Hinglish, WhatsApp opt-in, licence pause, voice,

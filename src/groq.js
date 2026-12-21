@@ -14,7 +14,10 @@
 import { renderSystemPrompt } from './prompt.js';
 
 export const GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
-export const DEFAULT_GROQ_MODEL = 'llama-3.1-8b-instant'; // fast, free-tier friendly
+export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'; // verified available on the FENORA Groq account
+// Reasoning models can spend tokens before the visible reply; keep this
+// generous so short answers are not truncated to empty content.
+export const DEFAULT_GROQ_MAX_TOKENS = 1024;
 
 const GUARDRAIL = [
   '',
@@ -73,7 +76,7 @@ export function createGroqBrain({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({ model, messages, max_tokens: 300, temperature: 0.3 }),
+        body: JSON.stringify({ model, messages, max_tokens: DEFAULT_GROQ_MAX_TOKENS, temperature: 0.3 }),
       });
       if (!res.ok) return null; // 429/5xx/etc → fallback, never fake
       const data = await res.json();
