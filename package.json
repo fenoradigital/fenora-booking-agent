@@ -1,0 +1,39 @@
+{
+  "author": "FENORA Digital",
+  "description": "Complete embeddable booking AI agent for small business websites: real calendar availability, booking sheet (CSV/Google Sheets), reschedule/cancel, calendar invites, WhatsApp handoff. Works with no API key; optional OpenAI-compatible LLM.",
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": "./src/agent.js",
+    "./config": "./src/config.js",
+    "./tools": "./src/tools.js",
+    "./availability": "./src/availability.js",
+    "./store": "./src/store.js",
+    "./calendar": "./src/calendar.js",
+    "./prompt": "./src/prompt.js",
+    "./intents": "./src/intents.js"
+  },
+  "homepage": "https://fenora-digital.vercel.app",
+  "keywords": [
+    "ai-agent",
+    "booking",
+    "chatbot",
+    "calendar",
+    "lead-capture",
+    "small-business",
+    "whatsapp",
+    "open-source"
+  ],
+  "license": "MIT",
+  "main": "src/agent.js",
+  "name": "fenora-booking-agent",
+  "scripts": {
+    "start": "node src/server.js",
+    "demo": "node src/server.js",
+    "setup": "node scripts/setup.js",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}
