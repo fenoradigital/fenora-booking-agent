@@ -1,0 +1,219 @@
+/**
+ * Business configuration for the booking agent.
+ *
+ * Everything business-specific lives here (or in your own config object),
+ * so the same agent can run for a dental clinic, a law firm, a salon —
+ * any small business that takes appointments. The demo data below is
+ * fictional. No secrets belong in this file: API keys and webhook URLs
+ * are read from environment variables only (see .env.example).
+ *
+ * The agent NEVER invents pricing, availability or policies: it answers
+ * strictly from this config + the live availability engine.
+ */
+
+const WEEKDAY_HOURS = [['09:00', '18:00']];
+
+export const defaultConfig = {
+  businessName: 'Bright Smile Dental',
+  businessType: 'dental clinic',
+  tagline: 'Gentle dentistry for the whole family',
+  city: 'Example City',
+  timezone: 'Asia/Karachi',
+  timezoneLabel: 'PKT',
+  // Digits only, with country code. Replace with the business's real number.
+  whatsappNumber: '15551234567',
+  contactName: 'our front desk',
+  location: '12 High Street, Example City',
+  bookingUrl: 'https://example.com/book',
+  responseSla: '2 business hours',
+
+  // --- Calendar / availability -------------------------------------------
+  businessHours: {
+    mon: WEEKDAY_HOURS, tue: WEEKDAY_HOURS, wed: WEEKDAY_HOURS,
+    thu: WEEKDAY_HOURS, fri: WEEKDAY_HOURS, sat: [['10:00', '14:00']], sun: [],
+  },
+  hoursText: 'Monday–Friday 9am–6pm, Saturday 10am–2pm, Sunday closed',
+  slotIntervalMinutes: 30,
+  leadTimeMinutes: 60,
+  lookaheadDays: 14,
+  noticeWindowHours: 24,
+  holidays: [],
+  blockedDates: [],
+  cancellationPolicy:
+    'Appointments can be rescheduled or cancelled free of charge up to 24 hours before. ' +
+    'Inside 24 hours a late-change fee may apply — the team will confirm.',
+  waitlistEnabled: true,
+
+  // --- Services ------------------------------------------------------------
+  services: [
+    {
+      id: 'checkup', name: 'Dental check-up', price: '$60', durationMinutes: 30,
+      bufferMinutes: 10, keywords: ['check', 'checkup', 'check-up', 'exam'],
+      prepNotes: 'Please arrive 5 minutes early and bring your insurance card if you have one.',
+    },
+    {
+      id: 'cleaning', name: 'Cleaning & polish', price: '$90', durationMinutes: 45,
+      bufferMinutes: 10, keywords: ['clean', 'cleaning', 'polish', 'hygienist'],
+      prepNotes: 'No special preparation needed. Avoid eating for 30 minutes after polishing.',
+    },
+    {
+      id: 'whitening', name: 'Teeth whitening', price: '$250', durationMinutes: 60,
+      bufferMinutes: 15, keywords: ['whiten', 'whitening', 'bleach'],
+      prepNotes: 'Avoid coffee, tea and red wine for 24 hours before your appointment.',
+    },
+    {
+      id: 'emergency', name: 'Emergency appointment', price: 'from $80', durationMinutes: 30,
+      bufferMinutes: 10, keywords: ['emergency', 'pain', 'toothache', 'broken', 'urgent'],
+      prepNotes: 'If you have swelling or fever, please call us straight away as well.',
+    },
+  ],
+
+  // --- Staff (optional) ------------------------------------------------------
+  staff: [
+    { id: 'dr-ayesha', name: 'Dr Ayesha', services: ['checkup', 'whitening', 'emergency'] },
+    {
+      id: 'hygienist-sam', name: 'Sam (hygienist)', services: ['cleaning', 'checkup'],
+      hours: {
+        mon: [['09:00', '17:00']], tue: [['09:00', '17:00']], wed: [['09:00', '17:00']],
+        thu: [['09:00', '17:00']], fri: [['09:00', '13:00']], sat: [], sun: [],
+      },
+    },
+  ],
+
+  // --- Knowledge base (the agent answers ONLY from here + services) ---------
+  knowledge: {
+    parking: 'Free parking is available behind the clinic, entrance on Example Lane.',
+    payment: 'We accept card and cash, and we can provide receipts for insurance claims. Nothing is paid to book.',
+    insurance: 'We work with most major insurers and provide itemised receipts for claims.',
+    accessibility: 'The clinic is step-free with an accessible treatment room on the ground floor.',
+  },
+  faqs: [
+    {
+      patterns: ['price', 'cost', 'how much', 'fee', 'charge'],
+      answer: (c) =>
+        `Our prices: ${c.services.map((s) => `${s.name} ${s.price}`).join(', ')}. ` +
+        'Want me to check open times?',
+    },
+    {
+      patterns: ['hour', 'open', 'close', 'when are you'],
+      answer: (c) => `We are open ${c.hoursText}. Would you like me to check open times?`,
+    },
+    {
+      patterns: ['where', 'location', 'address', 'find you', 'directions'],
+      answer: (c) => `You can find us at ${c.location}. Shall I check open times for you?`,
+    },
+    { patterns: ['parking', 'park'], answer: (c) => c.knowledge.parking },
+    { patterns: ['insurance', 'payment', 'pay', 'card', 'cash'], answer: (c) => c.knowledge.payment },
+    { patterns: ['wheelchair', 'accessible', 'accessibility', 'step-free'], answer: (c) => c.knowledge.accessibility },
+    { patterns: ['cancel policy', 'cancellation policy', 'late fee'], answer: (c) => c.cancellationPolicy },
+  ],
+
+  greeting: (c) =>
+    `Hi! I'm ${c.businessName}'s AI assistant. ` +
+    'Looking to book an appointment, or have a quick question about our services?',
+  quickReplies: ['Book an appointment', 'Prices?', 'Opening hours', 'Reschedule or cancel'],
+};
+
+/** Merge user config over the defaults (shallow; nested objects replaced wholesale). */
+export function resolveConfig(userConfig = {}) {
+  const config = { ...defaultConfig, ...userConfig };
+  config.services = (config.services || []).map((s) => ({
+    bufferMinutes: 0,
+    ...s,
+    durationMinutes: s.durationMinutes ?? (parseInt(s.duration, 10) || 30),
+    duration: s.duration || `${s.durationMinutes ?? 30} minutes`,
+  }));
+  if (!config.hoursText && config.hours) config.hoursText = config.hours;
+  return config;
+}
+
+export function serviceById(config, serviceId) {
+  return config.services.find((s) => s.id === serviceId) || null;
+}
+
+/** Optional runtime settings from environment variables. Never hard-code keys. */
+export function envSettings(env = process.env) {
+  return {
+    port: Number(env.PORT || 3000),
+    llmApiKey: env.LLM_API_KEY || '',
+    llmBaseUrl: env.LLM_BASE_URL || 'https://api.openai.com/v1',
+    llmModel: env.LLM_MODEL || 'gpt-4o-mini',
+    store: env.BOOKING_STORE || 'file',
+    sheetPath: env.BOOKING_SHEET_PATH || 'data/bookings.csv',
+    dataPath: env.BOOKING_DATA_PATH || 'data/bookings.json',
+    googleSheetsWebhookUrl: env.GOOGLE_SHEETS_WEBHOOK_URL || '',
+    leadWebhookUrl: env.LEAD_WEBHOOK_URL || '',
+    escalationWebhookUrl: env.ESCALATION_WEBHOOK_URL || '',
+    reminderWebhookUrl: env.REMINDER_WEBHOOK_URL || '',
+  };
+}
+
+/**
+ * Friendly config validation: returns a list of plain-language problems
+ * ("what's wrong + how to fix"), empty when the config is good to run.
+ */
+export function validateConfig(config) {
+  const problems = [];
+  const fix = (what, how) => problems.push(`${what} — fix: ${how}`);
+
+  if (!config.businessName?.trim()) fix('Business name is missing', 'set "businessName" in config/business.json (or run: npm run setup)');
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: config.timezone });
+  } catch {
+    fix(`Timezone "${config.timezone}" is not recognised`, 'use an IANA name like "Asia/Karachi", "Europe/London" or "America/New_York"');
+  }
+  if (!String(config.whatsappNumber || '').replace(/\D/g, '')) {
+    fix('WhatsApp number is missing', 'set "whatsappNumber" to digits with country code, e.g. "923001234567"');
+  }
+  if (!Array.isArray(config.services) || !config.services.length) {
+    fix('No services defined', 'add at least one service with id, name, price and durationMinutes');
+  } else {
+    const ids = new Set();
+    for (const s of config.services) {
+      if (!s.id || !s.name) fix(`A service is missing its id or name (${JSON.stringify(s)})`, 'give every service an "id" and a "name"');
+      if (ids.has(s.id)) fix(`Service id "${s.id}" is used twice`, 'make every service id unique');
+      ids.add(s.id);
+      if (!(s.durationMinutes > 0)) fix(`Service "${s.name || s.id}" has no duration`, 'set "durationMinutes" to a positive number, e.g. 30');
+      if (!s.price) fix(`Service "${s.name || s.id}" has no price`, 'set "price" (use "free" if it costs nothing) — the agent never invents prices');
+    }
+    for (const member of config.staff || []) {
+      for (const sid of member.services || []) {
+        if (!ids.has(sid)) fix(`Staff member "${member.name}" offers unknown service "${sid}"`, 'match the service ids defined above');
+      }
+    }
+  }
+  for (const [day, windows] of Object.entries(config.businessHours || {})) {
+    for (const [open, close] of windows || []) {
+      if (!/^\d{2}:\d{2}$/.test(open) || !/^\d{2}:\d{2}$/.test(close) || open >= close) {
+        fix(`Opening hours for ${day} look wrong ("${open}–${close}")`, 'use 24-hour "HH:MM" with opening before closing, e.g. ["09:00", "18:00"]');
+      }
+    }
+  }
+  if (!(config.lookaheadDays > 0)) fix('lookaheadDays must be positive', 'set it to how many days ahead visitors may book, e.g. 14');
+  if (!(config.noticeWindowHours >= 0)) fix('noticeWindowHours must be 0 or more', 'set your reschedule/cancel policy window in hours, e.g. 24');
+  return problems;
+}
+
+/**
+ * Load config/business.json when present (written by `npm run setup`),
+ * otherwise fall back to the fictional demo business. Returns
+ * { config, problems, source } — never throws on a missing file.
+ */
+export async function loadBusinessConfig(path = 'config/business.json') {
+  const { readFile } = await import('node:fs/promises');
+  try {
+    const userConfig = JSON.parse(await readFile(path, 'utf8'));
+    const config = resolveConfig(userConfig);
+    return { config, problems: validateConfig(config), source: path };
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      return {
+        config: resolveConfig(),
+        problems: [`Could not read ${path} (${err.message}) — fix: check the file is valid JSON, or delete it and run: npm run setup`],
+        source: 'demo (fallback)',
+      };
+    }
+    const config = resolveConfig();
+    return { config, problems: validateConfig(config), source: 'demo business (run: npm run setup to use your own)' };
+  }
+}
