@@ -1,0 +1,21 @@
+# One-command deploy:  docker compose up -d
+# Then open http://localhost:3000 — bookings persist in the booking-data volume.
+services:
+  booking-agent:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # Everything optional. Uncomment what you use:
+      # LLM_API_KEY: ""
+      # BOOKING_STORE: sheets
+      # GOOGLE_SHEETS_WEBHOOK_URL: ""
+      # REMINDER_WEBHOOK_URL: ""
+      BOOKING_STORE: file
+    volumes:
+      - booking-data:/app/data
+      - ./config:/app/config
+    restart: unless-stopped
+
+volumes:
+  booking-data:
