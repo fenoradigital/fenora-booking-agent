@@ -24,6 +24,8 @@ import { checkAvailability, isSlotFree } from './availability.js';
 import { serviceById } from './config.js';
 import { formatSlot } from './time.js';
 import { googleCalendarLink, icsForBooking, reminderPayload } from './calendar.js';
+import { queueNotification, queueScheduled } from './notify.js';
+import { manageUrl } from './manage.js';
 
 export class ToolError extends Error {
   constructor(code, message) {
@@ -45,7 +47,7 @@ function publicBooking(booking, config) {
   };
 }
 
-export function createTools({ config, store, now = () => new Date(), notify = async () => {} }) {
+export function createTools({ config, store, now = () => new Date(), notify = async () => {}, env = process.env, fetchImpl = fetch }) {
   async function check_availability({ service_id, date_range, staff_id } = {}) {
     const bookings = await store.list();
     const { service, slots } = checkAvailability(config, bookings, {
@@ -114,6 +116,30 @@ export function createTools({ config, store, now = () => new Date(), notify = as
     };
     await store.create(booking);
     await notify({ type: 'booking_created', booking, reminder: reminderPayload(booking, config) });
+    // Email records: customer confirmation + owner alert + scheduled
+    // reminders/review/no-show drafts. Stored always; emailed only when
+    // RESEND_API_KEY + NOTIFY_FROM are configured (see src/notify.js).
+    const pub = publicBooking(booking, config);
+    const manage = manageUrl(config, booking.reference, env.BOOKING_SECRET);
+    if (booking.email) {
+      await queueNotification(store, config, {
+        kind: 'confirmation', to: booking.email, reference: booking.reference,
+        subject: `${config.businessName} — your ${booking.serviceName} is booked for ${pub.label}`,
+        body: `Hi ${booking.name},\n\nThank you — your ${booking.serviceName} at ${config.businessName} is booked for ${pub.label}.` +
+          (manage ? `\nNeed to move or cancel? Manage your booking here: ${manage}` : '') +
+          `\n\nReference: ${booking.reference}`,
+      }, env, fetchImpl);
+      await queueScheduled(store, config, booking,
+        { manageUrl: manage, label: pub.label, now: now() }, env, fetchImpl);
+    }
+    const ownerEmail = config.ownerEmail || env.OWNER_ALERT_EMAIL;
+    if (ownerEmail) {
+      await queueNotification(store, config, {
+        kind: 'alert', to: ownerEmail, reference: booking.reference,
+        subject: `New booking: ${booking.name} — ${pub.label}`,
+        body: `New booking.\nName: ${booking.name}\nEmail: ${booking.email || '-'}\nPhone: ${booking.phone || '-'}\nService: ${booking.serviceName}\nWhen: ${pub.label}\nReference: ${booking.reference}`,
+      }, env, fetchImpl);
+    }
     return {
       booking: publicBooking(booking, config),
       ics: icsForBooking(booking, config),
@@ -197,7 +223,32 @@ export function createTools({ config, store, now = () => new Date(), notify = as
       status: 'cancelled', cancelReason: reason || '',
     }, 'booking_cancelled');
     await notify({ type: 'booking_cancelled', booking: updated });
-    return { booking: publicBooking(updated, config) };
+    // Slot-fill: offer the freed slot to the earliest matching waitlist
+    // entry (record + owner alert; emailed only with provider env).
+    let waitlistOffer = null;
+    const waiting = store.listWaitlist ? await store.listWaitlist() : [];
+    const match = waiting.find((w) => !w.serviceId || w.serviceId === updated.serviceId);
+    if (match) {
+      const pub = publicBooking(updated, config);
+      if (match.email) {
+        waitlistOffer = await queueNotification(store, config, {
+          kind: 'waitlist-offer', to: match.email, reference: updated.reference,
+          subject: `A slot just opened at ${config.businessName} — ${pub.label}`,
+          body: `Hi ${match.name || 'there'},\n\nGood news — a ${updated.serviceName} slot just opened at ${config.businessName} for ${pub.label}. Reply to this email to take it, first come first served.`,
+        }, env, fetchImpl);
+      }
+      const ownerEmail = config.ownerEmail || env.OWNER_ALERT_EMAIL;
+      if (ownerEmail) {
+        await queueNotification(store, config, {
+          kind: 'alert', to: ownerEmail, reference: updated.reference,
+          subject: `Waitlist offer: ${match.name || match.email || match.phone} — ${pub.label}`,
+          body: `A cancellation freed ${pub.label} (${updated.serviceName}). Earliest waitlist match: ${match.name || '-'} <${match.email || match.phone || '-'}>. Offer record queued.`,
+        }, env, fetchImpl);
+      }
+      if (store.removeWaitlist) await store.removeWaitlist(match);
+      await notify({ type: 'waitlist_offer', booking: updated, waitlist: match });
+    }
+    return { booking: publicBooking(updated, config), waitlistOffer };
   }
 
   async function escalate_to_human({ summary, visitor_email_or_phone, visitor_name, page_url, intent } = {}) {
@@ -225,8 +276,34 @@ export function createTools({ config, store, now = () => new Date(), notify = as
     return { waitlisted: true };
   }
 
+  /** Owner weekly counts: bookings, leads, waitlist, queued notifications. */
+  async function owner_stats({ days = 7 } = {}) {
+    const since = now().getTime() - days * 24 * 3600_000;
+    const bookings = await store.list();
+    const inWindow = (iso) => iso && new Date(iso).getTime() >= since;
+    const notifications = store.listNotifications ? await store.listNotifications() : [];
+    return {
+      days,
+      bookingsThisWeek: bookings.filter((b) => inWindow(b.createdAt)).length,
+      confirmedUpcoming: bookings.filter((b) => b.status === 'confirmed'
+        && new Date(b.start).getTime() >= now().getTime()).length,
+      cancelledThisWeek: bookings.filter((b) => b.status === 'cancelled' && inWindow(b.updatedAt)).length,
+      leadsThisWeek: (store.leads || []).filter((l) => inWindow(l.at)).length,
+      waitlist: (store.waitlist || []).length,
+      escalationsThisWeek: (store.escalations || []).filter((e) => inWindow(e.at)).length,
+      afterHoursCaptures: bookings.filter((b) => {
+        if (!inWindow(b.createdAt)) return false;
+        const h = new Date(b.createdAt).getUTCHours();
+        return h < 5 || h >= 18;
+      }).length,
+      queuedNotifications: notifications.filter((n) => n.status === 'queued').length,
+      sentNotifications: notifications.filter((n) => n.status === 'sent').length,
+    };
+  }
+
   return {
     check_availability, create_booking, find_booking,
     update_booking, cancel_booking, escalate_to_human, join_waitlist,
+    owner_stats,
   };
 }

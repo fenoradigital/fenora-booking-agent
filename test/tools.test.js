@@ -92,8 +92,10 @@ test('reschedule + cancel lifecycle and notice-window policy', async () => {
     booking_id: booking.reference, reason: 'changed plans', acknowledge_late_policy: true,
   });
   assert.equal(cancelled.booking.status, 'cancelled');
-  assert.deepEqual(store.rows.map((r) => r.event),
+  assert.deepEqual(
+    store.rows.map((r) => r.event).filter((e) => e.startsWith('booking_')),
     ['booking_created', 'booking_rescheduled', 'booking_cancelled']);
+  assert.ok(store.rows.some((r) => r.event === 'notify_confirmation'));
   clock = new Date('2026-12-21T04:00:00Z');
 });
 

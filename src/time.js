@@ -161,3 +161,28 @@ export function toMinutes(timeStr) {
 export function fromMinutes(mins) {
   return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 }
+
+/** 'morning' (<12) | 'afternoon' (12–17) | 'evening' (>=17) in a timezone. */
+export function partOfDayOf(date, timeZone) {
+  const h = zonedParts(date, timeZone).hour;
+  return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+}
+
+/**
+ * Dual-timezone label for UK/US-facing businesses, e.g.
+ * "Wed 23 Dec, 9:00 AM London / 4:00 AM New York".
+ * displayTimezones: [{ timeZone, label }, ...] (first entry owns the day).
+ */
+export function formatSlotDual(date, displayTimezones) {
+  if (!displayTimezones?.length) return null;
+  const day = new Intl.DateTimeFormat('en-GB', {
+    timeZone: displayTimezones[0].timeZone, weekday: 'short', day: 'numeric', month: 'short',
+  }).format(date);
+  const times = displayTimezones.map(({ timeZone, label }) => {
+    const time = new Intl.DateTimeFormat('en-GB', {
+      timeZone, hour: 'numeric', minute: '2-digit', hour12: true,
+    }).format(date).toUpperCase();
+    return `${time} ${label}`;
+  });
+  return `${day}, ${times.join(' / ')}`;
+}

@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.3.0 — 2026-12-23
+
+Ported from the live FENORA website receptionist, adapted to this repo:
+
+- **Human receptionist prompt rules**: react to the customer's words,
+  capacity question, service list first, step-by-step capture
+  (name → email → service), remember given details, never-confirm /
+  handoff rules (real slots first, 2–3 preferred times read back,
+  changes hand off at once, stop-messaging honoured).
+- **Morning/afternoon/evening slot grouping** in chat + `groupSlots()`.
+- **Dual-timezone slot labels** via `displayTimezones` config
+  (e.g. London / New York, DST-correct).
+- **Email notifications** (`src/notify.js`): confirmation, owner alert,
+  24h + 2h reminders, review request, no-show recovery — stored records
+  always, emailed only with `RESEND_API_KEY` + `NOTIFY_FROM`; branded
+  HTML template with config signature; `POST /api/reminders/run` runner
+  (cron-secret auth, safe no-op without provider).
+- **Signed reschedule/cancel manage link** (`src/manage.js`, HMAC
+  `BOOKING_SECRET`) + `/api/booking/manage` endpoint.
+- **Waitlist slot-fill**: cancellation offers the freed slot to the
+  earliest matching waitlist entry.
+- **Owner weekly counts** (`owner_stats` tool + `GET /api/owner/stats`).
+- **Natural voice replies**: `POST /api/voice` (Groq Orpheus, env key)
+  with browser-TTS fallback; mic input already shipped in 1.2.0.
+- 69 tests pass (9 new). Honest limits documented: phone answering and
+  WhatsApp API are paid add-ons; email needs provider env; reminders
+  need an external scheduler.
+
 ## 1.2.1 — 2026-12-21
 
 - **Groq default model fixed**: `openai/gpt-oss-20b` (verified working

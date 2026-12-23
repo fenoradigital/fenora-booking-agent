@@ -5,7 +5,7 @@ Thanks for helping improve fenora-booking-agent!
 ## Getting started
 
 ```bash
-git clone https://github.com/Ahmad1506/fenora-booking-agent.git
+git clone https://github.com/fenoradigital/fenora-booking-agent.git
 cd fenora-booking-agent
 npm test     # node:test, no dependencies, no network
 npm start    # demo at http://localhost:3000

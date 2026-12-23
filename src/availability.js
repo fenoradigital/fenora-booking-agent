@@ -12,7 +12,8 @@
 
 import { serviceById } from './config.js';
 import {
-  addDays, dateStrOf, formatSlot, fromMinutes, toMinutes, weekdayOf, zonedToUtc,
+  addDays, dateStrOf, formatSlot, formatSlotDual, fromMinutes, partOfDayOf,
+  toMinutes, weekdayOf, zonedToUtc,
 } from './time.js';
 
 function intersectWindows(a = [], b = []) {
@@ -97,7 +98,9 @@ export function checkAvailability(config, bookings = [], query = {}) {
             staffId: member.id,
             staffName: member.name,
             dateStr,
-            label: formatSlot(start, tz, config.timezoneLabel),
+            partOfDay: partOfDayOf(start, tz),
+            label: formatSlotDual(start, config.displayTimezones)
+              || formatSlot(start, tz, config.timezoneLabel),
           });
         }
       }
@@ -136,6 +139,7 @@ export function pickSlots(slots, preference = {}, count = 3) {
     const hourOf = (s) => Number(s.label.match(/at (\d{1,2}):/)?.[1] || 0) +
       (/PM/.test(s.label) && !/12:/.test(s.label) ? 12 : 0);
     const inPart = pool.filter((s) => {
+      if (s.partOfDay) return s.partOfDay === preference.partOfDay;
       const h = hourOf(s);
       return preference.partOfDay === 'morning' ? h < 12
         : preference.partOfDay === 'afternoon' ? h >= 12 && h < 17
@@ -172,4 +176,21 @@ export function pickSlots(slots, preference = {}, count = 3) {
   const step = Math.max(1, Math.floor(distinct.length / count));
   for (let i = step; picks.length < count && i < distinct.length; i += step) picks.push(distinct[i]);
   return picks.slice(0, count);
+}
+
+/**
+ * Group slots by day, then morning / afternoon / evening — so chat can
+ * ask "morning, afternoon or evening?" before showing times.
+ * Returns [{ dateStr, morning: [...], afternoon: [...], evening: [...] }]
+ */
+export function groupSlots(slots) {
+  const byDay = new Map();
+  for (const slot of slots) {
+    if (!byDay.has(slot.dateStr)) {
+      byDay.set(slot.dateStr, { dateStr: slot.dateStr, morning: [], afternoon: [], evening: [] });
+    }
+    const part = slot.partOfDay || 'morning';
+    byDay.get(slot.dateStr)[part].push(slot);
+  }
+  return [...byDay.values()].sort((a, b) => a.dateStr.localeCompare(b.dateStr));
 }

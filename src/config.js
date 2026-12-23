@@ -39,6 +39,18 @@ export const defaultConfig = {
   contactName: 'our front desk',
   location: '12 High Street, Example City',
   bookingUrl: 'https://example.com/book',
+  website: 'https://example.com',
+  contactEmail: 'hello@example.com',
+  ownerEmail: '',            // owner alerts go here (or OWNER_ALERT_EMAIL env)
+  manageBaseUrl: '',         // e.g. https://your-server — enables signed manage links
+  reviewUrl: '',             // Google review link for post-visit requests
+  reviewDelayHours: 2,
+  noshowDelayHours: 3,
+  // Slot labels can show a second timezone, e.g. UK/US clients:
+  // displayTimezones: [{ timeZone: 'Europe/London', label: 'London' },
+  //                    { timeZone: 'America/New_York', label: 'New York' }]
+  displayTimezones: [],
+  emailSignature: { name: '', title: '', phone: '' },
   responseSla: '2 business hours',
 
   // --- Languages -------------------------------------------------------------
@@ -207,6 +219,12 @@ export function envSettings(env = process.env) {
     escalationWebhookUrl: env.ESCALATION_WEBHOOK_URL || '',
     reminderWebhookUrl: env.REMINDER_WEBHOOK_URL || '',
     licenceKey: env.BOOKING_LICENCE_KEY || '',
+    bookingSecret: env.BOOKING_SECRET || '',
+    cronSecret: env.CRON_SECRET || '',
+    ownerAlertEmail: env.OWNER_ALERT_EMAIL || '',
+    resendApiKey: env.RESEND_API_KEY || '',
+    notifyFrom: env.NOTIFY_FROM || '',
+    groqVoice: env.GROQ_VOICE || 'autumn',
   };
 }
 

@@ -1,6 +1,6 @@
 {
   "author": "FENORA Digital",
-  "description": "Complete embeddable booking AI agent for small business websites: real calendar availability, booking sheet (CSV/Google Sheets), reschedule/cancel, calendar invites, WhatsApp handoff. Works with no API key; optional OpenAI-compatible LLM.",
+  "description": "Complete embeddable booking AI agent for small business websites: human receptionist prompt, real calendar availability with morning/afternoon/evening grouping and dual-timezone labels, email confirmations/reminders/review/no-show records, signed reschedule/cancel links, waitlist slot-fill, owner stats, natural voice. Works with no API key; optional Groq/LLM brain.",
   "engines": {
     "node": ">=18"
   },
@@ -14,9 +14,11 @@
     "./prompt": "./src/prompt.js",
     "./intents": "./src/intents.js",
     "./i18n": "./src/i18n.js",
-    "./groq": "./src/groq.js"
+    "./groq": "./src/groq.js",
+    "./notify": "./src/notify.js",
+    "./manage": "./src/manage.js"
   },
-  "homepage": "https://fenora-digital.vercel.app",
+  "homepage": "https://fenoradigital.com",
   "keywords": [
     "ai-agent",
     "booking",
@@ -39,5 +41,5 @@
     "test": "node --test"
   },
   "type": "module",
-  "version": "1.2.1"
+  "version": "1.3.0"
 }

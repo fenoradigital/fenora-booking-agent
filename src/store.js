@@ -54,6 +54,7 @@ class BaseStore {
     this.waitlist = [];
     this.escalations = [];
     this.leads = [];
+    this.notifications = [];
   }
 
   async init() { return this; }
@@ -106,6 +107,33 @@ class BaseStore {
     return entry;
   }
 
+  async addNotification(record) {
+    this.notifications.push(record);
+    await this.appendRow(sheetRow(`notify_${record.kind}`, {}, {
+      name: '', email: record.to || '', notes: record.subject || '',
+    }));
+    await this.persist();
+    return record;
+  }
+
+  async listNotifications() { return [...this.notifications]; }
+
+  async updateNotification(id, patch) {
+    const record = this.notifications.find((n) => n.id === id);
+    if (!record) return null;
+    Object.assign(record, patch);
+    await this.persist();
+    return record;
+  }
+
+  async listWaitlist() { return [...this.waitlist]; }
+
+  async removeWaitlist(entry) {
+    const i = this.waitlist.indexOf(entry);
+    if (i >= 0) this.waitlist.splice(i, 1);
+    await this.persist();
+  }
+
   async addLead(entry) {
     this.leads.push(entry);
     await this.appendRow(sheetRow('lead', {}, entry));
@@ -136,6 +164,7 @@ export class FileSheetStore extends BaseStore {
       this.waitlist = data.waitlist || [];
       this.escalations = data.escalations || [];
       this.leads = data.leads || [];
+      this.notifications = data.notifications || [];
     } catch { /* first run — start empty */ }
     try {
       await readFile(this.sheetPath, 'utf8');
@@ -149,6 +178,7 @@ export class FileSheetStore extends BaseStore {
     await writeFile(this.dataPath, JSON.stringify({
       bookings: this.bookings, waitlist: this.waitlist,
       escalations: this.escalations, leads: this.leads,
+      notifications: this.notifications,
     }, null, 2));
   }
 

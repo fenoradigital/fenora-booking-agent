@@ -177,14 +177,43 @@
       .catch(function () { addMsg('assistant', 'Hi! Ask me anything, or use WhatsApp below.'); });
 
     var LANG_TAGS = { en:'en-US', ur:'ur-PK', hi:'hi-IN', es:'es-ES', ru:'ru-RU', ar:'ar-SA' };
-    function speak(text) {
+    function browserSpeak(text) {
       try {
         if (!window.speechSynthesis) return;
         window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(String(text).replace(/[*_#•]/g, ''));
-        u.lang = LANG_TAGS[currentLang] || 'en-US';
+        // Prefer a natural/neural voice when the browser offers one.
+        var voices = window.speechSynthesis.getVoices() || [];
+        var lang = LANG_TAGS[currentLang] || 'en-US';
+        var pick = voices.filter(function (v) { return v.lang === lang; })
+          .sort(function (a, b) {
+            var score = function (v) {
+              return /natural|neural|aria|jenny|sonia|libby|samantha|zira/i.test(v.name) ? 0 : 1;
+            };
+            return score(a) - score(b);
+          })[0];
+        var u = new SpeechSynthesisUtterance(
+          String(text).replace(/https?:\/\/\S+/g, '').replace(/[*_#•]/g, '').slice(0, 500));
+        u.lang = lang;
+        if (pick) u.voice = pick;
+        u.rate = 0.96; u.pitch = 1.05;
         window.speechSynthesis.speak(u);
       } catch (e) { /* voice is optional; chat still works */ }
+    }
+    // Natural voice first (server /api/voice, Groq Orpheus when the
+    // business configured a key); browser TTS fallback on any failure.
+    function speak(text) {
+      var voiceEndpoint = endpoint.replace(/\/api\/chat$/, '/api/voice');
+      fetch(voiceEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: String(text).slice(0, 350) }),
+      }).then(function (r) {
+        if (!r.ok) throw new Error('voice unavailable');
+        return r.blob();
+      }).then(function (blob) {
+        var audio = new Audio(URL.createObjectURL(blob));
+        audio.play();
+      }).catch(function () { browserSpeak(text); });
     }
     var ttsBtn = panel.querySelector('.fba-tts');
     ttsBtn.onclick = function () {

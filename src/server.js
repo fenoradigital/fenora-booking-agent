@@ -32,6 +32,9 @@ import { createTools, ToolError } from './tools.js';
 import { renderSystemPrompt } from './prompt.js';
 import { createGroqBrain } from './groq.js';
 import { icsForBooking } from './calendar.js';
+import { runDueNotifications } from './notify.js';
+import { verifyManageToken } from './manage.js';
+import { groupSlots } from './availability.js';
 
 const settings = envSettings();
 const here = dirname(fileURLToPath(import.meta.url));
@@ -204,6 +207,91 @@ const server = createServer(async (req, res) => {
           'Content-Disposition': `attachment; filename="${reference}.ics"`,
         });
         return res.end(icsForBooking(bookings[0], config));
+      }
+    }
+
+    if (req.method === 'POST' && path === '/api/waitlist') {
+      return sendJson(res, 201, await tools.join_waitlist(await readJson(req)));
+    }
+
+    // Scheduled notifications runner (reminders/review/no-show/waitlist
+    // offers). Auth: CRON_SECRET via x-cron-secret or Bearer, when set.
+    // Safe no-op without email provider env.
+    if ((req.method === 'POST' || req.method === 'GET') && path === '/api/reminders/run') {
+      if (settings.cronSecret) {
+        const given = req.headers['x-cron-secret']
+          || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+        if (given !== settings.cronSecret) return sendJson(res, 401, { error: 'Unauthorized' });
+      }
+      return sendJson(res, 200, await runDueNotifications(store, config));
+    }
+
+    // Owner weekly counts (same cron-secret auth when set).
+    if (req.method === 'GET' && path === '/api/owner/stats') {
+      if (settings.cronSecret) {
+        const given = req.headers['x-cron-secret']
+          || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+        if (given !== settings.cronSecret) return sendJson(res, 401, { error: 'Unauthorized' });
+      }
+      return sendJson(res, 200, await tools.owner_stats());
+    }
+
+    // Signed manage link: view / cancel / reschedule without an account.
+    if (path === '/api/booking/manage' || path === '/booking/manage') {
+      const token = url.searchParams.get('token') || '';
+      const reference = verifyManageToken(token, settings.bookingSecret || undefined);
+      if (!reference) return sendJson(res, 403, { error: 'Invalid or expired manage link.' });
+      const booking = await store.get(reference);
+      if (!booking) return sendJson(res, 404, { error: 'Booking not found.' });
+      if (req.method === 'GET') {
+        const { slots } = await tools.check_availability({ service_id: booking.serviceId });
+        return sendJson(res, 200, {
+          booking: { reference: booking.reference, service: booking.serviceName,
+            start: booking.start, status: booking.status },
+          slotGroups: groupSlots(slots.slice(0, 60)),
+        });
+      }
+      if (req.method === 'POST') {
+        const body = await readJson(req);
+        if (body.action === 'cancel') {
+          return sendJson(res, 200, await tools.cancel_booking({
+            booking_id: reference, acknowledge_late_policy: body.acknowledge_late_policy === true,
+          }));
+        }
+        if (body.action === 'reschedule' && body.new_datetime) {
+          return sendJson(res, 200, await tools.update_booking({
+            booking_id: reference, new_datetime: body.new_datetime,
+            acknowledge_late_policy: body.acknowledge_late_policy === true,
+          }));
+        }
+        return sendJson(res, 400, { error: 'action must be cancel or reschedule with new_datetime.' });
+      }
+    }
+
+    // Natural voice replies via Groq Orpheus (env key, server-side only).
+    // Widget falls back to browser TTS on any failure.
+    if (req.method === 'POST' && path === '/api/voice') {
+      if (!settings.groqApiKey) return sendJson(res, 503, { error: 'no voice' });
+      const { text: raw } = await readJson(req);
+      const text = String(raw || '').replace(/https?:\/\/\S+/g, '')
+        .replace(/[*_#`>•]/g, '').trim().slice(0, 350);
+      if (!text) return sendJson(res, 400, { error: 'empty' });
+      try {
+        const voiceRes = await fetch('https://api.groq.com/openai/v1/audio/speech', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.groqApiKey}` },
+          body: JSON.stringify({
+            model: 'canopylabs/orpheus-v1-english',
+            voice: settings.groqVoice || 'autumn',
+            input: text, response_format: 'wav',
+          }),
+        });
+        if (!voiceRes.ok) return sendJson(res, 502, { error: 'voice failed' });
+        const buf = Buffer.from(await voiceRes.arrayBuffer());
+        res.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' });
+        return res.end(buf);
+      } catch {
+        return sendJson(res, 502, { error: 'voice failed' });
       }
     }
 

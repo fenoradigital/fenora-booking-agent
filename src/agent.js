@@ -17,7 +17,7 @@
 import { resolveConfig, licenceActive } from './config.js';
 import { MemoryStore } from './store.js';
 import { createTools, ToolError } from './tools.js';
-import { pickSlots } from './availability.js';
+import { groupSlots, pickSlots } from './availability.js';
 import { resolveRelativeDate, dateStrOf, addDays } from './time.js';
 import {
   extractDetails, extractEmail, extractName, extractPhone, extractReference, extractWebsite,
@@ -82,6 +82,23 @@ export function createAgent(userConfig = {}, options = {}) {
         ? { from: preference.dateStr, to: addDays(preference.dateStr, 6) }
         : undefined,
     });
+    // Morning / afternoon / evening first: when a day is chosen but no
+    // part of day, ask which part before showing a long list of times.
+    if (preference.groupFirst && preference.dateStr && !preference.partOfDay && !preference.timeHint
+        && config.slotGrouping !== false) {
+      const day = groupSlots(slots).find((g) => g.dateStr === preference.dateStr);
+      const parts = day ? ['morning', 'afternoon', 'evening'].filter((k) => day[k].length) : [];
+      if (parts.length > 1) {
+        session.step = 'day_part';
+        session.pendingPreference = preference;
+        const labels = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
+        return {
+          reply: `For that day, would morning, afternoon or evening suit you best?`,
+          quickReplies: parts.map((k) => labels[k]),
+          slotGroups: day,
+        };
+      }
+    }
     const picks = pickSlots(slots, preference, 3);
     session.offeredSlots = picks;
     if (!picks.length) {
@@ -368,11 +385,24 @@ export function createAgent(userConfig = {}, options = {}) {
           }
           break;
         }
+        case 'day_part': {
+          const pref = resolveRelativeDate(text, now(), config.timezone);
+          const part = pref?.partOfDay
+            || (/morning|subah/i.test(text) ? 'morning'
+              : /afternoon|dopahar/i.test(text) ? 'afternoon'
+                : /evening|shaam/i.test(text) ? 'evening' : null);
+          if (part) {
+            return finish(await offerSlots(session,
+              { ...session.pendingPreference, partOfDay: part }));
+          }
+          break;
+        }
         case 'time_pref': {
           const firstAvail = /first available|any|soonest|earliest|lo antes posible|как можно раньше|أقرب وقت|sab se pehla/i.test(text);
           const pref = firstAvail ? {} : resolveRelativeDate(text, now(), config.timezone);
           if (pref || firstAvail) {
-            return finish(await offerSlots(session, pref || {}));
+            return finish(await offerSlots(session,
+              pref ? { ...pref, groupFirst: true } : {}));
           }
           break;
         }

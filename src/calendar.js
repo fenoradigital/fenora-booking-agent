@@ -86,10 +86,57 @@ export function reminderPayload(booking, config) {
     end: booking.end,
     timezone: config.timezone,
     customer: { name: booking.name, email: booking.email, phone: booking.phone },
-    reminders: [
-      { sendAt: new Date(start - 24 * 3600_000).toISOString(), channel: 'email_or_whatsapp', template: 'reminder_24h' },
-      { sendAt: new Date(start - 2 * 3600_000).toISOString(), channel: 'whatsapp', template: 'reminder_2h' },
-    ],
+    whatsapp: whatsappReminderPlan(booking, config),
+    reminders: reminderTimings(config).map((h) => ({
+      sendAt: new Date(start - h * 3600_000).toISOString(),
+      channel: 'whatsapp',
+      template: `reminder_${h}h`,
+    })),
     calendar: { googleLink: googleCalendarLink(booking, config) },
+  };
+}
+
+/** Configured reminder timings in hours (default 24h + 2h). */
+export function reminderTimings(config) {
+  const t = config?.reminders?.whatsapp?.timingsHours;
+  return Array.isArray(t) && t.length ? t.filter((h) => Number(h) > 0) : [24, 2];
+}
+
+/**
+ * WhatsApp confirmation + reminder plan for one booking.
+ * Honest by design: this prepares message text, a wa.me link and a
+ * webhook schedule. Automated sending requires the business's own
+ * WhatsApp Business API / provider setup. Opt-in is required.
+ */
+export function whatsappReminderPlan(booking, config) {
+  const wa = config?.reminders?.whatsapp || {};
+  const optedIn = booking.whatsappOptIn === true;
+  const phone = String(booking.phone || '').replace(/\D/g, '');
+  const when = new Date(booking.start).toLocaleString('en-GB', {
+    timeZone: config.timezone, weekday: 'short', day: 'numeric', month: 'short',
+    hour: 'numeric', minute: '2-digit',
+  });
+  const confirmationText =
+    `Hi ${booking.name || 'there'}, your ${booking.serviceName} at ${config.businessName} ` +
+    `is booked for ${when} (${config.timezoneLabel || config.timezone}). ` +
+    `Reference: ${booking.reference}. Need to change it? Just reply here.`;
+  const start = new Date(booking.start).getTime();
+  return {
+    enabled: wa.enabled !== false,
+    optInRequired: wa.optInRequired !== false,
+    optedIn,
+    canAutoSend: false, // needs WhatsApp Business API/provider per business
+    confirmation: wa.confirmation === false ? null : {
+      channel: 'whatsapp',
+      text: confirmationText,
+      waLink: phone ? `https://wa.me/${phone}?text=${encodeURIComponent(confirmationText)}` : null,
+    },
+    reminders: reminderTimings(config).map((h) => ({
+      sendAt: new Date(start - h * 3600_000).toISOString(),
+      hoursBefore: h,
+      channel: 'whatsapp',
+      text: `Reminder: your ${booking.serviceName} at ${config.businessName} is on ${when}. ` +
+        `Reference: ${booking.reference}. Reply here if you need to reschedule.`,
+    })),
   };
 }

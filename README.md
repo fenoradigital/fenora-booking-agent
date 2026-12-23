@@ -9,7 +9,7 @@ or your team when a human is needed.
 
 This repo is more than a prompt: it is the **prompt + tool schemas +
 working agent + calendar/sheet engine**, generalized from the assistant
-running on [fenora-digital.vercel.app](https://fenora-digital.vercel.app)
+running on [fenoradigital.com](https://fenoradigital.com)
 by **FENORA Digital** — *Be found first.*
 
 **No API key needed.** The built-in rule-based brain runs the full booking
@@ -129,9 +129,37 @@ Bookings persist in a Docker volume. Set env vars in `docker-compose.yml`.
 - **WhatsApp opt-in in chat** — after the phone number, the agent asks
   permission for WhatsApp confirmation + reminders (24h + 2h). Stored on
   the booking and in the sheet (`whatsappOptIn` column).
-- **Voice** — widget speaker toggle reads replies aloud (browser TTS, in
-  the chat language) and the mic button takes spoken input where the
-  browser supports speech recognition; typing always works as fallback.
+- **Human receptionist brain** — reacts to the customer's actual words,
+  one question at a time, capacity question, service list first,
+  step-by-step capture (name → email → service), remembers every detail
+  given, never re-asks, and never-confirm/handoff rules: real slots
+  first, otherwise 2–3 preferred times read back for the front desk to
+  confirm; changes/cancellations hand off at once.
+- **Morning / afternoon / evening grouping** — after a day is chosen the
+  chat asks which part of the day suits, then shows that part's real
+  open times. `groupSlots()` exposes the same grouping via the API.
+- **Dual-timezone labels** — set `displayTimezones` (e.g. Europe/London
+  + America/New_York) and slots read "Wed 23 Dec, 9:00 AM London /
+  4:00 AM New York", DST handled by Intl.
+- **Email notifications** — confirmation, owner alert, 24h + 2h
+  reminders, post-visit review request and no-show recovery drafts are
+  stored as records on every booking and emailed when a provider is
+  configured (`RESEND_API_KEY` + `NOTIFY_FROM` env). Branded HTML
+  template with config-driven signature. `POST /api/reminders/run`
+  (cron-secret auth) sends due records; without provider env it is a
+  safe no-op — nothing is ever claimed sent.
+- **Signed manage link** — confirmation email can carry a
+  reschedule/cancel link (`manageBaseUrl` config + `BOOKING_SECRET`
+  env, HMAC token). `GET/POST /api/booking/manage?token=…`.
+- **Waitlist slot-fill** — cancelling offers the freed slot to the
+  earliest matching waitlist entry (record + owner alert) automatically.
+- **Owner weekly counts** — `GET /api/owner/stats`: bookings, leads,
+  waitlist, after-hours captures, queued/sent notifications.
+- **Voice** — mic input via browser speech recognition where supported
+  (typing fallback), natural voice replies via Groq Orpheus
+  (`POST /api/voice`, `GROQ_API_KEY` + optional `GROQ_VOICE`, free tier
+  ~100 replies/day, terms must be accepted in your Groq console) with
+  automatic browser-TTS fallback (natural-voice preference, calm rate).
 - **Black-white premium widget** by default (`#111111` + white, gold
   accent), white-label per customer via `brand` / data attributes.
 - **Licence / hosted plans** — `licence: { key, plan, active, expiresAt }`
@@ -169,7 +197,10 @@ Visitor ── widget.js ──▶ POST /api/chat ──▶ agent (rules / optio
 HTTP endpoints: `POST /api/chat`, `GET /api/availability`,
 `POST /api/bookings`, `GET /api/bookings/find`,
 `PATCH /api/bookings/:reference`, `POST /api/bookings/:reference/cancel`,
-`GET /api/bookings/:reference/ics?verify=…`, `POST /api/escalate`.
+`GET /api/bookings/:reference/ics?verify=…`, `POST /api/escalate`,
+`POST /api/waitlist`, `POST /api/reminders/run` (cron),
+`GET /api/owner/stats`, `GET/POST /api/booking/manage?token=…`,
+`POST /api/voice`.
 
 ## Configuration
 
@@ -293,6 +324,22 @@ agent instead.
 - **Bookings disappeared after restart (Docker)** — use the provided
   `docker-compose.yml` volume, or set `BOOKING_STORE=sheets`.
 
+## Honest limits
+
+- **Phone answering is a paid add-on.** This agent is chat-first. An AI
+  that picks up the business phone number needs a telephony provider
+  (per-minute usage on the business's own account) — not included.
+- **WhatsApp automation is a paid add-on.** Messages are prepared and
+  scheduled here; automated sending needs the business's own WhatsApp
+  Business API / provider account and customer opt-in.
+- **Email needs a provider.** Without `RESEND_API_KEY` + `NOTIFY_FROM`
+  env, confirmations/reminders are stored records only, never sent.
+- **Reminders need a scheduler.** Call `POST /api/reminders/run` hourly
+  from cron/your host; the agent does not run background timers itself.
+- **Google Calendar two-way sync** is not built in (needs the client's
+  OAuth); customers get `.ics` + Google Calendar link, and the webhook
+  payload can drive your own calendar writer.
+
 ## Production notes
 
 - Put the server behind HTTPS (any reverse proxy / PaaS). The built-in
@@ -306,7 +353,7 @@ agent instead.
 ## Tests
 
 ```bash
-npm test   # 60 tests: availability, lifecycle, policy, privacy, sheet,
+npm test   # 69 tests: availability, lifecycle, policy, privacy, sheet,
            # .ics, prompt rendering, validation, full chat flows
 ```
 
@@ -319,4 +366,4 @@ keys, or customer details — demo data stays fictional.
 ## License
 
 MIT — see [LICENSE](LICENSE). Built by
-[FENORA Digital](https://fenora-digital.vercel.app) — *Be found first.*
+[FENORA Digital](https://fenoradigital.com) — *Be found first.*
